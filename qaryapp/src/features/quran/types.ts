@@ -86,31 +86,40 @@ export interface Surah {
 }
 
 // ==========================================
-// TIPE HALAMAN MUSHAF (ALQURAN.CLOUD API)
+// TIPE HALAMAN MUSHAF 15 BARIS (QURAN.COM V4)
 // ==========================================
 
-export interface MushafAyah {
-  number: number
-  numberInSurah: number
+export interface MushafWord {
+  id: number
   text: string
-  juz: number
-  page: number
+  lineNumber: number
+  isAyahEnd: boolean
   surahNumber: number
-  surahNameArabic: string
-  surahNameLatin: string
-  surahRevelationType: string
-  surahTotalAyahs: number
+  ayahNumber: number
+}
+
+export interface MushafLine {
+  lineNumber: number
+  surahNumber: number
+  startsAtSurahHead?: boolean
+  isEndOfSurah?: boolean
+  words: MushafWord[]
+}
+
+export interface MushafSurahMeta {
+  number: number
+  nameArabic: string
+  nameLatin: string
+  totalAyahs: number
 }
 
 export interface MushafPageData {
   pageNumber: number
   juzNumber: number
-  surahs: Array<{
-    number: number
-    nameArabic: string
-    nameLatin: string
-  }>
-  ayahs: MushafAyah[]
+  surahs: MushafSurahMeta[]
+  lines: MushafLine[]
+  firstSurahNumber: number
+  firstAyahNumber: number
 }
 
 export interface JuzSurahSegment {

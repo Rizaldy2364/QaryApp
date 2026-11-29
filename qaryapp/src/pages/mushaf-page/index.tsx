@@ -6,8 +6,12 @@ import { Skeleton } from '../../components/feedback/Skeleton'
 import { ErrorState } from '../../components/feedback/ErrorState'
 import { getMushafPage, prefetchMushafPage } from '../../features/quran/api'
 import {
+  MushafAyahEndMarker,
+  MushafPageFrame,
+  MushafSurahHeader,
+} from '../../features/quran/components/MushafOrnaments'
+import {
   getMushafPageMeta,
-  toArabicIndicNumber,
   TOTAL_MUSHAF_PAGES,
 } from '../../features/quran/mushaf'
 import { ReadingSettingsSheet } from '../../features/quran/ReadingSettingsSheet'
@@ -16,7 +20,26 @@ import { useSettings } from '../../features/settings/useSettings'
 import { saveLastRead } from '../../lib/storage'
 import { usePageTitle } from '../../lib/usePageTitle'
 import { cn } from '../../lib/utils'
-import type { MushafAyah, MushafPageData } from '../../features/quran/types'
+import type { MushafPageData, MushafSurahMeta } from '../../features/quran/types'
+
+const ALLAH_NORMALIZED_FORMS = new Set([
+  'الله',
+  'لله',
+  'بالله',
+  'والله',
+  'تالله',
+  'فالله',
+  'أبالله',
+  'ءالله',
+])
+
+function isAllahWord(text: string): boolean {
+  const normalized = text
+    .replace(/[\u064B-\u065F\u0670\u06D6-\u06ED]/g, '')
+    .replace(/\u0671/g, 'ا')
+    .trim()
+  return ALLAH_NORMALIZED_FORMS.has(normalized)
+}
 
 export default function MushafPageView() {
   const { pageNumber: pageParam } = useParams<{ pageNumber: string }>()
@@ -61,15 +84,12 @@ export default function MushafPageView() {
         setErrorState(null)
         setPageData(res.page)
 
-        const firstAyah = res.page.ayahs[0]
-        if (firstAyah) {
-          saveLastRead(
-            firstAyah.surahNumber,
-            firstAyah.numberInSurah,
-            undefined,
-            parsedPage,
-          )
-        }
+        saveLastRead(
+          res.page.firstSurahNumber,
+          res.page.firstAyahNumber,
+          undefined,
+          parsedPage,
+        )
 
         // Prefetch halaman sebelum & sesudah agar navigasi instan
         prefetchMushafPage(parsedPage + 1)
@@ -146,48 +166,30 @@ export default function MushafPageView() {
     }
   }
 
+  // Skala font adaptif dengan clamp agar 15 baris muat rapi di layar mobile 360px-430px
   const arabSizeClass = {
-    small: 'text-[22px] leading-[2.25]',
-    medium: 'text-[26px] leading-[2.3]',
-    large: 'text-[31px] leading-[2.35]',
+    small: 'text-[clamp(1.05rem,4.2vw,1.35rem)] leading-[2.05]',
+    medium: 'text-[clamp(1.18rem,4.7vw,1.55rem)] leading-[2.1]',
+    large: 'text-[clamp(1.32rem,5.2vw,1.8rem)] leading-[2.15]',
   }[settings.arabSize]
 
+  const firstSurahName = pageData?.surahs[0]?.nameLatin || fallbackMeta.surahName
   const headerSurahNames = pageData
     ? pageData.surahs.map((s) => s.nameLatin).join(' · ')
     : fallbackMeta.surahName
   const headerJuz = pageData ? pageData.juzNumber : fallbackMeta.juzNumber
 
-  // Kelompokkan ayat berurutan berdasarkan surah agar pergantian surah di tengah halaman rapi
-  const surahSegments = useMemo(() => {
-    if (!pageData) return []
-    const segments: Array<{
-      surahNumber: number
-      surahNameArabic: string
-      surahNameLatin: string
-      showHeader: boolean
-      showBasmalah: boolean
-      ayahs: MushafAyah[]
-    }> = []
-
-    for (const ayah of pageData.ayahs) {
-      const current = segments[segments.length - 1]
-      if (!current || current.surahNumber !== ayah.surahNumber) {
-        const startsAtFirstAyah = ayah.numberInSurah === 1
-        segments.push({
-          surahNumber: ayah.surahNumber,
-          surahNameArabic: ayah.surahNameArabic,
-          surahNameLatin: ayah.surahNameLatin,
-          showHeader: startsAtFirstAyah,
-          showBasmalah:
-            startsAtFirstAyah && ayah.surahNumber !== 1 && ayah.surahNumber !== 9,
-          ayahs: [ayah],
-        })
-      } else {
-        current.ayahs.push(ayah)
+  const surahMetaMap = useMemo(() => {
+    const map = new Map<number, MushafSurahMeta>()
+    if (pageData) {
+      for (const s of pageData.surahs) {
+        map.set(s.number, s)
       }
     }
-    return segments
+    return map
   }, [pageData])
+
+  const isOpeningPage = parsedPage <= 2
 
   return (
     <div
@@ -225,16 +227,46 @@ export default function MushafPageView() {
       </header>
 
       {/* Lembaran Mushaf */}
-      <main className="mx-auto w-full max-w-[760px] flex-1 px-3 sm:px-4 pt-4">
+      <main className="mx-auto w-full max-w-[760px] flex-1 px-2.5 sm:px-4 pt-3">
+        {/* 3 Kartu Info Kecil di Atas Bingkai Mushaf */}
+        <section
+          aria-label="Informasi halaman mushaf"
+          className="mb-2.5 grid grid-cols-3 gap-2"
+        >
+          <div className="flex flex-col items-center justify-center rounded-xl border border-gold/35 bg-surface px-2 py-1.5 text-center shadow-2xs dark:border-gold/25">
+            <span className="text-[9px] font-medium uppercase tracking-wider text-text-muted">
+              Surat
+            </span>
+            <span className="mt-0.5 w-full truncate text-xs font-semibold text-primary-ink dark:text-gold">
+              {firstSurahName}
+            </span>
+          </div>
+
+          <div className="flex flex-col items-center justify-center rounded-xl border border-gold/45 bg-primary-soft/45 px-2 py-1.5 text-center shadow-2xs dark:border-gold/30 dark:bg-primary/15">
+            <span className="text-[9px] font-medium uppercase tracking-wider text-text-muted">
+              Halaman
+            </span>
+            <span className="mt-0.5 text-xs font-bold tabular-nums text-text">
+              {parsedPage} / {TOTAL_MUSHAF_PAGES}
+            </span>
+          </div>
+
+          <div className="flex flex-col items-center justify-center rounded-xl border border-gold/35 bg-surface px-2 py-1.5 text-center shadow-2xs dark:border-gold/25">
+            <span className="text-[9px] font-medium uppercase tracking-wider text-text-muted">
+              Bagian
+            </span>
+            <span className="mt-0.5 text-xs font-semibold text-primary-ink dark:text-gold">
+              Juz {headerJuz}
+            </span>
+          </div>
+        </section>
+
         {isLoading ? (
-          <div className="rounded-2xl border-2 border-gold/30 bg-[#FAF6EA] dark:bg-[#101E17] p-6 space-y-4">
-            <Skeleton className="mx-auto h-10 w-48 rounded-xl" />
-            <Skeleton className="h-6 w-full" />
-            <Skeleton className="h-6 w-11/12" />
-            <Skeleton className="h-6 w-full" />
-            <Skeleton className="h-6 w-4/5" />
-            <Skeleton className="h-6 w-full" />
-            <Skeleton className="h-6 w-10/12" />
+          <div className="rounded-2xl border-2 border-gold/40 bg-[#FAF6EA] p-4 sm:p-7 space-y-3 dark:bg-[#0D1A13]">
+            <Skeleton className="mx-auto h-12 w-full rounded-xl" />
+            {Array.from({ length: 12 }).map((_, idx) => (
+              <Skeleton key={idx} className="h-6 w-full" />
+            ))}
           </div>
         ) : isError || !pageData ? (
           <ErrorState
@@ -243,79 +275,89 @@ export default function MushafPageView() {
             onRetry={handleRetry}
           />
         ) : (
-          <article
-            aria-label={`Lembaran Mushaf halaman ${parsedPage}`}
-            className="rounded-2xl border-2 border-gold/35 bg-[#FAF6EA] dark:bg-[#101E17] p-2 sm:p-3 shadow-sm"
-          >
-            {/* Bingkai Dalam Tipis Khas Mushaf */}
-            <div className="rounded-xl border border-gold/25 px-4 py-5 sm:px-7 sm:py-7">
-              <div className="space-y-5">
-                {surahSegments.map((segment) => (
-                  <section key={`${segment.surahNumber}-${segment.ayahs[0]?.numberInSurah}`}>
-                    {segment.showHeader && (
-                      <div className="mb-4 rounded-xl border border-gold/40 bg-gold/10 dark:bg-gold/10 px-4 py-2.5 text-center">
-                        <div
-                          dir="rtl"
-                          lang="ar"
-                          className="font-arab text-2xl font-bold text-text"
-                        >
-                          {segment.surahNameArabic}
-                        </div>
-                        <div className="text-[11px] font-medium text-text-muted">
-                          {segment.surahNameLatin}
-                        </div>
-                      </div>
+          <MushafPageFrame pageNumber={parsedPage}>
+            <div
+              className={cn(
+                'select-text',
+                isOpeningPage
+                  ? 'flex min-h-[360px] flex-col justify-center space-y-1.5 sm:min-h-[440px]'
+                  : 'space-y-1',
+              )}
+            >
+              {pageData.lines.map((line, lineIdx) => {
+                const surahMeta = surahMetaMap.get(line.surahNumber)
+                const showSurahBanner = Boolean(line.startsAtSurahHead && surahMeta)
+                const showBasmalah =
+                  showSurahBanner &&
+                  line.surahNumber !== 1 &&
+                  line.surahNumber !== 9
+                const shouldCenterLine =
+                  isOpeningPage ||
+                  (Boolean(line.isEndOfSurah) && line.words.length <= 4)
+
+                return (
+                  <Fragment key={`${line.surahNumber}-${line.lineNumber}-${lineIdx}`}>
+                    {showSurahBanner && surahMeta && (
+                      <MushafSurahHeader
+                        nameArabic={surahMeta.nameArabic || surahMeta.nameLatin}
+                        surahNumber={surahMeta.number}
+                        totalAyahs={surahMeta.totalAyahs}
+                      />
                     )}
 
-                    {segment.showBasmalah && (
+                    {showBasmalah && (
                       <p
                         dir="rtl"
                         lang="ar"
-                        className="mb-4 text-center font-arab text-2xl leading-loose text-text"
+                        className="mb-1.5 text-center font-arab text-[clamp(1.1rem,4.5vw,1.5rem)] leading-[1.9] text-text"
                       >
                         بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ
                       </p>
                     )}
 
-                    <p
+                    <div
                       dir="rtl"
                       lang="ar"
                       className={cn(
-                        'font-arab text-justify text-text select-text',
+                        'flex flex-wrap items-center font-arab text-text',
                         arabSizeClass,
+                        shouldCenterLine
+                          ? 'justify-center gap-x-2'
+                          : 'justify-between gap-x-1',
                       )}
                     >
-                      {segment.ayahs.map((ayah) => (
-                        <Fragment key={ayah.number}>
-                          <span>{ayah.text}</span>{' '}
+                      {line.words.map((word) =>
+                        word.isAyahEnd ? (
+                          <MushafAyahEndMarker
+                            key={word.id}
+                            ayahNumber={word.ayahNumber}
+                          />
+                        ) : (
                           <span
-                            aria-label={`Ayat ${ayah.numberInSurah}`}
-                            className="inline-flex items-center justify-center mx-1 align-middle text-[0.72em] font-semibold text-primary-ink dark:text-gold"
+                            key={word.id}
+                            className={cn(
+                              'whitespace-nowrap',
+                              isAllahWord(word.text) &&
+                                'text-[#9A6B16] dark:text-gold',
+                            )}
                           >
-                            ﴿{toArabicIndicNumber(ayah.numberInSurah)}﴾
-                          </span>{' '}
-                        </Fragment>
-                      ))}
-                    </p>
-                  </section>
-                ))}
-              </div>
-
-              {/* Nomor Halaman di Bawah Lembaran Mushaf */}
-              <div className="mt-6 flex justify-center">
-                <span className="inline-flex items-center rounded-full border border-gold/30 bg-gold/10 px-3.5 py-0.5 text-xs font-semibold tabular-nums text-text-muted">
-                  {parsedPage}
-                </span>
-              </div>
+                            {word.text}
+                          </span>
+                        ),
+                      )}
+                    </div>
+                  </Fragment>
+                )
+              })}
             </div>
-          </article>
+          </MushafPageFrame>
         )}
       </main>
 
       {/* Navigasi Halaman Sebelumnya / Berikutnya */}
       <nav
         aria-label="Navigasi halaman mushaf"
-        className="mx-auto mt-4 flex w-full max-w-[760px] items-center justify-between gap-3 px-3 sm:px-4"
+        className="mx-auto mt-4 flex w-full max-w-[760px] items-center justify-between gap-3 px-2.5 sm:px-4"
       >
         <button
           type="button"
