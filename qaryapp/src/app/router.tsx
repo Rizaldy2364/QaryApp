@@ -19,6 +19,8 @@ const BookmarksPage = lazy(() => import('../pages/bookmarks'))
 const ProfilePage = lazy(() => import('../pages/profile'))
 const SurahListPage = lazy(() => import('../pages/surah-list'))
 const SurahDetailPage = lazy(() => import('../pages/surah-detail'))
+const MushafPageView = lazy(() => import('../pages/mushaf-page'))
+const JuzDetailPage = lazy(() => import('../pages/juz-detail'))
 const DoaListPage = lazy(() => import('../pages/doa-list'))
 const DoaDetailPage = lazy(() => import('../pages/doa-detail'))
 const LocationPage = lazy(() => import('../pages/location'))
@@ -55,6 +57,8 @@ export function AppRouter() {
           {/* Stack Routes (tanpa BottomBar) */}
           <Route element={<StackLayout />}>
             <Route path="/quran" element={<SurahListPage />} />
+            <Route path="/quran/juz/:juzNumber" element={<JuzDetailPage />} />
+            <Route path="/quran/page/:pageNumber" element={<MushafPageView />} />
             <Route path="/quran/:surahNumber" element={<SurahDetailPage />} />
             <Route path="/doa" element={<DoaListPage />} />
             <Route path="/doa/:doaId" element={<DoaDetailPage />} />

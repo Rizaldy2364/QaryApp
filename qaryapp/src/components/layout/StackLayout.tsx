@@ -7,7 +7,7 @@ export function StackLayout() {
     navigationType === 'POP' ? 'animate-page-pop' : 'animate-page-push'
 
   return (
-    <div className="min-h-screen overflow-x-hidden bg-bg text-text flex flex-col">
+    <div className="min-h-screen overflow-x-clip bg-bg text-text flex flex-col">
       {/* Skip Link untuk aksesibilitas navigasi papan ketik */}
       <a
         href="#main-content"

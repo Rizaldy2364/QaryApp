@@ -315,11 +315,17 @@ function dispatchSyncChange(detail: SyncLocalChangeDetail): void {
   window.dispatchEvent(new CustomEvent<SyncLocalChangeDetail>(SYNC_DATA_CHANGE_EVENT, { detail }))
 }
 
-export function saveLastRead(surahNumber: number, ayahNumber: number, updatedAt?: string): void {
+export function saveLastRead(
+  surahNumber: number,
+  ayahNumber: number,
+  updatedAt?: string,
+  pageNumber?: number,
+): void {
   try {
     const lastRead: LastRead = {
       surahNumber,
       ayahNumber,
+      ...(typeof pageNumber === 'number' ? { pageNumber } : {}),
       updatedAt: updatedAt ?? new Date().toISOString(),
     }
     safeLocalStorageSet(LAST_READ_STORAGE_KEY, JSON.stringify(lastRead))

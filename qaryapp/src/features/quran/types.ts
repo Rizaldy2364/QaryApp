@@ -84,3 +84,48 @@ export interface Surah {
   nextSurah?: { number: number; nameLatin: string } | null
   prevSurah?: { number: number; nameLatin: string } | null
 }
+
+// ==========================================
+// TIPE HALAMAN MUSHAF (ALQURAN.CLOUD API)
+// ==========================================
+
+export interface MushafAyah {
+  number: number
+  numberInSurah: number
+  text: string
+  juz: number
+  page: number
+  surahNumber: number
+  surahNameArabic: string
+  surahNameLatin: string
+  surahRevelationType: string
+  surahTotalAyahs: number
+}
+
+export interface MushafPageData {
+  pageNumber: number
+  juzNumber: number
+  surahs: Array<{
+    number: number
+    nameArabic: string
+    nameLatin: string
+  }>
+  ayahs: MushafAyah[]
+}
+
+export interface JuzSurahSegment {
+  surah: Surah
+  ayahs: Ayah[]
+  showBasmalah: boolean
+}
+
+export interface JuzDetailData {
+  juzNumber: number
+  startSurah: number
+  startSurahName: string
+  startAyah: number
+  endSurah: number
+  endSurahName: string
+  endAyah: number
+  segments: JuzSurahSegment[]
+}
