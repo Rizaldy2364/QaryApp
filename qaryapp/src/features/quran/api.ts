@@ -20,6 +20,7 @@ import type {
 import {
   getJuzInfo,
   getSurahNameByNumber,
+  getSurahStartPage,
   sliceSurahAyahsForJuz,
 } from './mushaf'
 
@@ -456,6 +457,46 @@ export function prefetchMushafPage(pageNumber: number): void {
     })
   }
   void loadMushafPageFont(pageNumber)
+}
+
+const versePageCache = new Map<string, number>()
+
+interface QuranComByKeyResponse {
+  verse?: {
+    page_number?: number
+  }
+}
+
+/**
+ * Mengembalikan nomor halaman mushaf (1..604) untuk kombinasi surat & ayat tertentu.
+ */
+export async function getMushafPageByVerseKey(
+  surahNumber: number,
+  ayahNumber: number,
+): Promise<number> {
+  if (ayahNumber <= 1) {
+    return getSurahStartPage(surahNumber)
+  }
+
+  const key = `${surahNumber}:${ayahNumber}`
+  const cached = versePageCache.get(key)
+  if (cached) return cached
+
+  try {
+    const url = `${QURAN_COM_BASE_URL}/verses/by_key/${key}`
+    const json = await fetchWithTimeout<QuranComByKeyResponse>(url, {
+      timeoutMs: 10000,
+    })
+    const pageNumber = json?.verse?.page_number
+    if (typeof pageNumber === 'number' && pageNumber >= 1 && pageNumber <= 604) {
+      versePageCache.set(key, pageNumber)
+      return pageNumber
+    }
+  } catch {
+    // Fallback ke halaman awal surat jika offline / jaringan gagal
+  }
+
+  return getSurahStartPage(surahNumber)
 }
 
 /**
