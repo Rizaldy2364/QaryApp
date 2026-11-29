@@ -10,8 +10,16 @@ import type {
   EQuranAyatItem,
   EQuranSurahDetail,
   EQuranSurahListItem,
+  JuzDetailData,
+  MushafAyah,
+  MushafPageData,
   Surah,
 } from './types'
+import {
+  getJuzInfo,
+  getSurahNameByNumber,
+  sliceSurahAyahsForJuz,
+} from './mushaf'
 
 const EQURAN_BASE_URL = 'https://equran.id/api/v2'
 const SURAH_LIST_CACHE_KEY = 'quran:surah-list'
@@ -218,4 +226,173 @@ async function fetchSurahDetailFromApi(surahNumber: number): Promise<Surah> {
   }
 
   return mapRawSurahDetailToDomain(json.data)
+}
+
+// ==========================================
+// MUSHAF PER-HALAMAN (ALQURAN.CLOUD API)
+// ==========================================
+
+const ALQURAN_CLOUD_BASE_URL = 'https://api.alquran.cloud/v1'
+const MUSHAF_PAGE_CACHE_KEY_PREFIX = 'quran:mushaf-page:'
+const mushafMemoryCache = new Map<number, MushafPageData>()
+
+interface AlQuranCloudPageResponse {
+  code: number
+  status: string
+  data: {
+    number: number
+    ayahs: Array<{
+      number: number
+      text: string
+      numberInSurah: number
+      juz: number
+      page: number
+      surah: {
+        number: number
+        name: string
+        englishName: string
+        revelationType: string
+        numberOfAyahs: number
+      }
+    }>
+  }
+}
+
+const BASMALAH_PREFIX = 'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ '
+
+function stripLeadingBasmalah(
+  text: string,
+  surahNumber: number,
+  numberInSurah: number,
+): string {
+  // Al-Fatihah (1) ayat 1 adalah Basmalah itu sendiri; At-Taubah (9) tidak memiliki Basmalah
+  if (surahNumber === 1 || surahNumber === 9 || numberInSurah !== 1) {
+    return text
+  }
+  return text.startsWith(BASMALAH_PREFIX)
+    ? text.slice(BASMALAH_PREFIX.length).trimStart()
+    : text
+}
+
+async function fetchMushafPageFromApi(pageNumber: number): Promise<MushafPageData> {
+  const url = `${ALQURAN_CLOUD_BASE_URL}/page/${pageNumber}/quran-uthmani`
+  const json = await fetchWithTimeout<AlQuranCloudPageResponse>(url, {
+    timeoutMs: 15000,
+  })
+
+  if (json.code !== 200 || !json.data || !Array.isArray(json.data.ayahs)) {
+    throw new HttpError(`Gagal memuat halaman mushaf ${pageNumber}`, {
+      status: json.code || 500,
+    })
+  }
+
+  const surahMap = new Map<
+    number,
+    { number: number; nameArabic: string; nameLatin: string }
+  >()
+
+  const ayahs: MushafAyah[] = json.data.ayahs.map((item) => {
+    const latinName = getSurahNameByNumber(item.surah.number)
+    if (!surahMap.has(item.surah.number)) {
+      surahMap.set(item.surah.number, {
+        number: item.surah.number,
+        nameArabic: item.surah.name,
+        nameLatin: latinName,
+      })
+    }
+    return {
+      number: item.number,
+      numberInSurah: item.numberInSurah,
+      text: stripLeadingBasmalah(item.text, item.surah.number, item.numberInSurah),
+      juz: item.juz,
+      page: item.page,
+      surahNumber: item.surah.number,
+      surahNameArabic: item.surah.name,
+      surahNameLatin: latinName,
+      surahRevelationType: item.surah.revelationType,
+      surahTotalAyahs: item.surah.numberOfAyahs,
+    }
+  })
+
+  return {
+    pageNumber: json.data.number,
+    juzNumber: ayahs[0]?.juz ?? 1,
+    surahs: Array.from(surahMap.values()),
+    ayahs,
+  }
+}
+
+export async function getMushafPage(pageNumber: number): Promise<{
+  page: MushafPageData
+  fromCache: boolean
+}> {
+  const mem = mushafMemoryCache.get(pageNumber)
+  if (mem) {
+    return { page: mem, fromCache: true }
+  }
+
+  const cacheKey = `${MUSHAF_PAGE_CACHE_KEY_PREFIX}${pageNumber}`
+  const cached = await getCache<MushafPageData>(cacheKey)
+  if (cached && cached.value && Array.isArray(cached.value.ayahs)) {
+    mushafMemoryCache.set(pageNumber, cached.value)
+    return { page: cached.value, fromCache: true }
+  }
+
+  const page = await fetchMushafPageFromApi(pageNumber)
+  mushafMemoryCache.set(pageNumber, page)
+  await setCache(cacheKey, page)
+  return { page, fromCache: false }
+}
+
+export function prefetchMushafPage(pageNumber: number): void {
+  if (pageNumber < 1 || pageNumber > 604) return
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return
+  if (mushafMemoryCache.has(pageNumber)) return
+  void getMushafPage(pageNumber).catch(() => {
+    // Abaikan kegagalan prefetch latar belakang
+  })
+}
+
+/**
+ * Memuat seluruh surat dan ayat dalam satu Juz secara berurutan menggunakan
+ * getSurahDetail (Cache-First IndexedDB) dan memotong rentang ayat sesuai Juz.
+ */
+export async function getJuzDetail(juzNumber: number): Promise<JuzDetailData> {
+  const juz = getJuzInfo(juzNumber)
+  const surahNumbers: number[] = []
+  for (let s = juz.startSurah; s <= juz.endSurah; s += 1) {
+    surahNumbers.push(s)
+  }
+
+  const results = await Promise.all(
+    surahNumbers.map((num) => getSurahDetail(num)),
+  )
+
+  const segments = results.map(({ surah }) => {
+    const slicedAyahs = sliceSurahAyahsForJuz(
+      surah.number,
+      surah.ayahs ?? [],
+      juz,
+    )
+    const startsAtFirstAyah = slicedAyahs[0]?.number === 1
+    const showBasmalah =
+      startsAtFirstAyah && surah.number !== 1 && surah.number !== 9
+
+    return {
+      surah,
+      ayahs: slicedAyahs,
+      showBasmalah,
+    }
+  })
+
+  return {
+    juzNumber: juz.juzNumber,
+    startSurah: juz.startSurah,
+    startSurahName: juz.startSurahName,
+    startAyah: juz.startAyah,
+    endSurah: juz.endSurah,
+    endSurahName: juz.endSurahName,
+    endAyah: juz.endAyah,
+    segments,
+  }
 }

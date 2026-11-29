@@ -109,6 +109,7 @@ export interface DoaFavorite {
 export interface LastRead {
   surahNumber: number
   ayahNumber: number
+  pageNumber?: number
   updatedAt: string
 }
 
