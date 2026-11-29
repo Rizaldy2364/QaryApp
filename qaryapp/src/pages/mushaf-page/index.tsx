@@ -9,7 +9,8 @@ import {
   type TouchEvent,
 } from 'react'
 import { useNavigate, useParams } from 'react-router'
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeft, FileInput, Moon, Sun } from 'lucide-react'
+import { useTheme } from '../../app/theme-context'
 import { Skeleton } from '../../components/feedback/Skeleton'
 import { ErrorState } from '../../components/feedback/ErrorState'
 import {
@@ -17,6 +18,7 @@ import {
   loadMushafPageFont,
   prefetchMushafPage,
 } from '../../features/quran/api'
+import { MushafGoToModal } from '../../features/quran/components/MushafGoToModal'
 import {
   MushafAyahEndMarker,
   MushafPageFrame,
@@ -53,6 +55,7 @@ function isAllahWord(text: string): boolean {
 export default function MushafPageView() {
   const { pageNumber: pageParam } = useParams<{ pageNumber: string }>()
   const navigate = useNavigate()
+  const { resolvedTheme, setTheme } = useTheme()
 
   const parsedPage = useMemo(() => {
     const num = Number(pageParam)
@@ -73,6 +76,7 @@ export default function MushafPageView() {
     page: number
     message: string
   } | null>(null)
+  const [isGoToOpen, setIsGoToOpen] = useState(false)
   const gestureStartRef = useRef<{ x: number; y: number } | null>(null)
 
   const isError = errorState?.page === parsedPage
@@ -165,6 +169,7 @@ export default function MushafPageView() {
   // Navigasi keyboard ArrowLeft / ArrowRight untuk desktop
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (isGoToOpen) return
       const target = e.target as HTMLElement | null
       if (
         target &&
@@ -182,7 +187,7 @@ export default function MushafPageView() {
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [parsedPage, goToPage])
+  }, [parsedPage, goToPage, isGoToOpen])
 
   const handleSwipeComplete = (endX: number, endY: number) => {
     if (!gestureStartRef.current) return
@@ -279,7 +284,41 @@ export default function MushafPageView() {
             </p>
           </div>
 
-          <div className="h-10 w-10 shrink-0" aria-hidden="true" />
+          <div className="flex shrink-0 items-center gap-1">
+            <button
+              type="button"
+              aria-label="Pergi ke ayat atau halaman"
+              onClick={() => setIsGoToOpen(true)}
+              className="flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-xl text-text hover:bg-primary-soft/40 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            >
+              <FileInput size={20} />
+            </button>
+
+            <button
+              type="button"
+              aria-label={
+                resolvedTheme === 'dark'
+                  ? 'Ubah ke mode terang'
+                  : 'Ubah ke mode gelap'
+              }
+              onClick={() =>
+                setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')
+              }
+              className="flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-xl text-text hover:bg-primary-soft/40 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            >
+              {resolvedTheme === 'dark' ? (
+                <Sun
+                  size={20}
+                  className="transition-transform duration-200 rotate-0"
+                />
+              ) : (
+                <Moon
+                  size={20}
+                  className="transition-transform duration-200 rotate-0"
+                />
+              )}
+            </button>
+          </div>
         </div>
       </header>
 
@@ -381,7 +420,7 @@ export default function MushafPageView() {
                                 className={cn(
                                   'shrink-0',
                                   (word.isAyahEnd || isAllah) &&
-                                    'text-primary-ink dark:text-primary',
+                                  'text-primary-ink dark:text-primary',
                                 )}
                               >
                                 {word.codeV1}
@@ -415,6 +454,13 @@ export default function MushafPageView() {
           </div>
         )}
       </main>
+
+      <MushafGoToModal
+        isOpen={isGoToOpen}
+        currentPage={parsedPage}
+        onClose={() => setIsGoToOpen(false)}
+        onNavigatePage={goToPage}
+      />
     </div>
   )
 }

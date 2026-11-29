@@ -214,6 +214,10 @@ export function getSurahNameByNumber(surahNumber: number): string {
   )
 }
 
+export function getSurahStartPage(surahNumber: number): number {
+  return SURAH_START_PAGES.find((s) => s.number === surahNumber)?.page ?? 1
+}
+
 export function getJuzInfo(juzNumber: number): JuzInfo {
   const clamped = Math.max(1, Math.min(30, Math.floor(juzNumber)))
   return JUZ_LIST[clamped - 1] ?? JUZ_LIST[0]
