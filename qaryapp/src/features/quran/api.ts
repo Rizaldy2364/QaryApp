@@ -235,14 +235,18 @@ async function fetchSurahDetailFromApi(surahNumber: number): Promise<Surah> {
 // ==========================================
 
 const QURAN_COM_BASE_URL = 'https://api.quran.com/api/v4'
-const MUSHAF_PAGE_CACHE_KEY_PREFIX = 'quran:mushaf-v2-page:'
+const QCF_V1_FONT_BASE_URL =
+  'https://verses.quran.foundation/fonts/quran/hafs/v1/woff2'
+const MUSHAF_PAGE_CACHE_KEY_PREFIX = 'quran:mushaf-v3-page:'
 const mushafMemoryCache = new Map<number, MushafPageData>()
+const mushafFontPromiseCache = new Map<number, Promise<string | null>>()
 
 interface QuranComWordItem {
   id: number
   position: number
   char_type_name: string
   text_uthmani: string
+  code_v1?: string
   line_number: number
 }
 
@@ -275,7 +279,7 @@ async function fetchMushafPageFromApi(pageNumber: number): Promise<MushafPageDat
   let apiPage = 1
 
   while (apiPage <= 4) {
-    const url = `${QURAN_COM_BASE_URL}/verses/by_page/${pageNumber}?words=true&word_fields=text_uthmani,line_number,char_type_name&per_page=50&page=${apiPage}`
+    const url = `${QURAN_COM_BASE_URL}/verses/by_page/${pageNumber}?words=true&word_fields=code_v1,line_number,char_type_name,text_uthmani&per_page=50&page=${apiPage}`
     const json = await fetchWithTimeout<QuranComByPageResponse>(url, {
       timeoutMs: 15000,
     })
@@ -345,6 +349,7 @@ async function fetchMushafPageFromApi(pageNumber: number): Promise<MushafPageDat
       const word: MushafWord = {
         id: rawWord.id,
         text: rawWord.text_uthmani,
+        codeV1: rawWord.code_v1 ?? rawWord.text_uthmani,
         lineNumber: wordLineNumber,
         isAyahEnd: rawWord.char_type_name === 'end',
         surahNumber,
@@ -409,13 +414,48 @@ export async function getMushafPage(pageNumber: number): Promise<{
   return { page, fromCache: false }
 }
 
+/**
+ * Memuat font WOFF2 QCF V1 khusus per-halaman secara dinamis menggunakan FontFace API
+ * dengan cache di memori agar tidak di-load ulang. Mengembalikan nama font atau null jika gagal.
+ */
+export function loadMushafPageFont(pageNumber: number): Promise<string | null> {
+  if (typeof FontFace === 'undefined' || typeof document === 'undefined') {
+    return Promise.resolve(null)
+  }
+
+  const cached = mushafFontPromiseCache.get(pageNumber)
+  if (cached) return cached
+
+  const fontFamily = `QCF_P${pageNumber}`
+  const fontUrl = `${QCF_V1_FONT_BASE_URL}/p${pageNumber}.woff2`
+
+  const promise = (async () => {
+    try {
+      const face = new FontFace(fontFamily, `url(${fontUrl}) format('woff2')`, {
+        display: 'swap',
+      })
+      const loaded = await face.load()
+      document.fonts.add(loaded)
+      return fontFamily
+    } catch {
+      mushafFontPromiseCache.delete(pageNumber)
+      return null
+    }
+  })()
+
+  mushafFontPromiseCache.set(pageNumber, promise)
+  return promise
+}
+
 export function prefetchMushafPage(pageNumber: number): void {
   if (pageNumber < 1 || pageNumber > 604) return
   if (typeof navigator !== 'undefined' && !navigator.onLine) return
-  if (mushafMemoryCache.has(pageNumber)) return
-  void getMushafPage(pageNumber).catch(() => {
-    // Abaikan kegagalan prefetch latar belakang
-  })
+  if (!mushafMemoryCache.has(pageNumber)) {
+    void getMushafPage(pageNumber).catch(() => {
+      // Abaikan kegagalan prefetch latar belakang
+    })
+  }
+  void loadMushafPageFont(pageNumber)
 }
 
 /**

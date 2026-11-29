@@ -92,6 +92,7 @@ export interface Surah {
 export interface MushafWord {
   id: number
   text: string
+  codeV1: string
   lineNumber: number
   isAyahEnd: boolean
   surahNumber: number
