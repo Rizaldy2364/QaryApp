@@ -1,10 +1,22 @@
-import { Fragment, useEffect, useMemo, useRef, useState, type TouchEvent } from 'react'
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent,
+  type TouchEvent,
+} from 'react'
 import { useNavigate, useParams } from 'react-router'
-import { ArrowLeft, ChevronLeft, ChevronRight, Settings2 } from 'lucide-react'
-import { IconButton } from '../../components/ui/IconButton'
+import { ArrowLeft } from 'lucide-react'
 import { Skeleton } from '../../components/feedback/Skeleton'
 import { ErrorState } from '../../components/feedback/ErrorState'
-import { getMushafPage, prefetchMushafPage } from '../../features/quran/api'
+import {
+  getMushafPage,
+  loadMushafPageFont,
+  prefetchMushafPage,
+} from '../../features/quran/api'
 import {
   MushafAyahEndMarker,
   MushafPageFrame,
@@ -14,9 +26,6 @@ import {
   getMushafPageMeta,
   TOTAL_MUSHAF_PAGES,
 } from '../../features/quran/mushaf'
-import { ReadingSettingsSheet } from '../../features/quran/ReadingSettingsSheet'
-import { TajwidLegendModal } from '../../features/quran/TajwidLegendModal'
-import { useSettings } from '../../features/settings/useSettings'
 import { saveLastRead } from '../../lib/storage'
 import { usePageTitle } from '../../lib/usePageTitle'
 import { cn } from '../../lib/utils'
@@ -44,7 +53,6 @@ function isAllahWord(text: string): boolean {
 export default function MushafPageView() {
   const { pageNumber: pageParam } = useParams<{ pageNumber: string }>()
   const navigate = useNavigate()
-  const { settings, updateSettings } = useSettings()
 
   const parsedPage = useMemo(() => {
     const num = Number(pageParam)
@@ -57,17 +65,23 @@ export default function MushafPageView() {
   const fallbackMeta = useMemo(() => getMushafPageMeta(parsedPage), [parsedPage])
 
   const [pageData, setPageData] = useState<MushafPageData | null>(null)
+  const [fontState, setFontState] = useState<{
+    page: number
+    fontFamily: string | null
+  } | null>(null)
   const [errorState, setErrorState] = useState<{
     page: number
     message: string
   } | null>(null)
-  const touchStartRef = useRef<{ x: number; y: number } | null>(null)
-  const [isSettingsOpen, setIsSettingsOpen] = useState(false)
-  const [isTajwidHelpOpen, setIsTajwidHelpOpen] = useState(false)
+  const gestureStartRef = useRef<{ x: number; y: number } | null>(null)
 
   const isError = errorState?.page === parsedPage
   const errorMessage = isError ? errorState.message : ''
-  const isLoading = !isError && pageData?.pageNumber !== parsedPage
+  const isLoading =
+    !isError &&
+    (pageData?.pageNumber !== parsedPage || fontState?.page !== parsedPage)
+  const loadedFontFamily =
+    fontState?.page === parsedPage ? fontState.fontFamily : null
 
   const pageTitle =
     pageData && pageData.pageNumber === parsedPage
@@ -78,11 +92,12 @@ export default function MushafPageView() {
   useEffect(() => {
     let ignore = false
 
-    getMushafPage(parsedPage)
-      .then((res) => {
+    Promise.all([getMushafPage(parsedPage), loadMushafPageFont(parsedPage)])
+      .then(([res, fontFamily]) => {
         if (ignore) return
         setErrorState(null)
         setPageData(res.page)
+        setFontState({ page: parsedPage, fontFamily })
 
         saveLastRead(
           res.page.firstSurahNumber,
@@ -91,7 +106,7 @@ export default function MushafPageView() {
           parsedPage,
         )
 
-        // Prefetch halaman sebelum & sesudah agar navigasi instan
+        // Prefetch data & font WOFF2 halaman sebelum dan sesudah agar swipe instan
         prefetchMushafPage(parsedPage + 1)
         prefetchMushafPage(parsedPage - 1)
       })
@@ -113,9 +128,10 @@ export default function MushafPageView() {
 
   const handleRetry = () => {
     setErrorState(null)
-    getMushafPage(parsedPage)
-      .then((res) => {
+    Promise.all([getMushafPage(parsedPage), loadMushafPageFont(parsedPage)])
+      .then(([res, fontFamily]) => {
         setPageData(res.page)
+        setFontState({ page: parsedPage, fontFamily })
       })
       .catch((err) => {
         setErrorState({
@@ -138,40 +154,76 @@ export default function MushafPageView() {
     }
   }
 
-  const goToPage = (nextPage: number) => {
-    if (nextPage < 1 || nextPage > TOTAL_MUSHAF_PAGES) return
-    navigate(`/quran/page/${nextPage}`, { replace: true })
+  const goToPage = useCallback(
+    (nextPage: number) => {
+      if (nextPage < 1 || nextPage > TOTAL_MUSHAF_PAGES) return
+      navigate(`/quran/page/${nextPage}`, { replace: true })
+    },
+    [navigate],
+  )
+
+  // Navigasi keyboard ArrowLeft / ArrowRight untuk desktop
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.isContentEditable)
+      ) {
+        return
+      }
+      if (e.key === 'ArrowRight' && parsedPage < TOTAL_MUSHAF_PAGES) {
+        goToPage(parsedPage + 1)
+      } else if (e.key === 'ArrowLeft' && parsedPage > 1) {
+        goToPage(parsedPage - 1)
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [parsedPage, goToPage])
+
+  const handleSwipeComplete = (endX: number, endY: number) => {
+    if (!gestureStartRef.current) return
+    const dx = endX - gestureStartRef.current.x
+    const dy = endY - gestureStartRef.current.y
+    gestureStartRef.current = null
+
+    // Threshold minimal 50px & dominan horizontal agar tidak bentrok dengan scroll vertikal
+    if (Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy) * 1.3) return
+    window.getSelection()?.removeAllRanges()
+
+    // Geser ke kiri -> halaman selanjutnya; geser ke kanan -> halaman sebelumnya
+    if (dx > 0 && parsedPage < TOTAL_MUSHAF_PAGES) {
+      goToPage(parsedPage + 1)
+    } else if (dx < 0 && parsedPage > 1) {
+      goToPage(parsedPage - 1)
+    }
   }
 
   const handleTouchStart = (e: TouchEvent<HTMLDivElement>) => {
     const touch = e.touches[0]
     if (!touch) return
-    touchStartRef.current = { x: touch.clientX, y: touch.clientY }
+    gestureStartRef.current = { x: touch.clientX, y: touch.clientY }
   }
 
   const handleTouchEnd = (e: TouchEvent<HTMLDivElement>) => {
-    if (!touchStartRef.current) return
     const touch = e.changedTouches[0]
     if (!touch) return
-    const dx = touch.clientX - touchStartRef.current.x
-    const dy = touch.clientY - touchStartRef.current.y
-    touchStartRef.current = null
-
-    // Abaikan jika gerakan lebih dominan vertikal (scroll)
-    if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.4) return
-    if (dx < 0 && parsedPage < TOTAL_MUSHAF_PAGES) {
-      goToPage(parsedPage + 1)
-    } else if (dx > 0 && parsedPage > 1) {
-      goToPage(parsedPage - 1)
-    }
+    handleSwipeComplete(touch.clientX, touch.clientY)
   }
 
-  // Skala font adaptif dengan clamp agar 15 baris muat rapi di layar mobile 360px-430px
-  const arabSizeClass = {
-    small: 'text-[clamp(1.05rem,4.2vw,1.35rem)] leading-[2.05]',
-    medium: 'text-[clamp(1.18rem,4.7vw,1.55rem)] leading-[2.1]',
-    large: 'text-[clamp(1.32rem,5.2vw,1.8rem)] leading-[2.15]',
-  }[settings.arabSize]
+  const handlePointerDown = (e: PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === 'touch') return
+    if (e.pointerType === 'mouse' && e.button !== 0) return
+    gestureStartRef.current = { x: e.clientX, y: e.clientY }
+  }
+
+  const handlePointerUp = (e: PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === 'touch') return
+    handleSwipeComplete(e.clientX, e.clientY)
+  }
 
   const firstSurahName = pageData?.surahs[0]?.nameLatin || fallbackMeta.surahName
   const headerSurahNames = pageData
@@ -190,16 +242,25 @@ export default function MushafPageView() {
   }, [pageData])
 
   const isOpeningPage = parsedPage <= 2
+  const useQcfFont = Boolean(loadedFontFamily)
 
   return (
     <div
-      className="min-h-screen flex flex-col bg-bg text-text pb-6"
+      className="min-h-screen flex flex-col bg-bg text-text pb-6 touch-pan-y select-none"
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
+      onTouchCancel={() => {
+        gestureStartRef.current = null
+      }}
+      onPointerDown={handlePointerDown}
+      onPointerUp={handlePointerUp}
+      onPointerCancel={() => {
+        gestureStartRef.current = null
+      }}
     >
-      {/* Header Tipis Mode Mushaf */}
+      {/* Header Tipis Mode Mushaf (Tanpa Pengatur Ukuran Font agar 15 Baris Konsisten) */}
       <header className="sticky top-0 z-30 border-b border-border bg-surface/95 backdrop-blur-md">
-        <div className="mx-auto flex h-14 max-w-[760px] items-center justify-between gap-2 px-3 sm:px-4">
+        <div className="mx-auto flex h-14 max-w-[680px] items-center justify-between gap-2 px-3 sm:px-4">
           <button
             type="button"
             aria-label="Kembali ke daftar halaman"
@@ -218,53 +279,16 @@ export default function MushafPageView() {
             </p>
           </div>
 
-          <IconButton
-            label="Pengaturan tampilan baca"
-            icon={<Settings2 className="h-5 w-5" />}
-            onClick={() => setIsSettingsOpen(true)}
-          />
+          <div className="h-10 w-10 shrink-0" aria-hidden="true" />
         </div>
       </header>
 
       {/* Lembaran Mushaf */}
-      <main className="mx-auto w-full max-w-[760px] flex-1 px-2.5 sm:px-4 pt-3">
-        {/* 3 Kartu Info Kecil di Atas Bingkai Mushaf */}
-        <section
-          aria-label="Informasi halaman mushaf"
-          className="mb-2.5 grid grid-cols-3 gap-2"
-        >
-          <div className="flex flex-col items-center justify-center rounded-xl border border-gold/35 bg-surface px-2 py-1.5 text-center shadow-2xs dark:border-gold/25">
-            <span className="text-[9px] font-medium uppercase tracking-wider text-text-muted">
-              Surat
-            </span>
-            <span className="mt-0.5 w-full truncate text-xs font-semibold text-primary-ink dark:text-gold">
-              {firstSurahName}
-            </span>
-          </div>
-
-          <div className="flex flex-col items-center justify-center rounded-xl border border-gold/45 bg-primary-soft/45 px-2 py-1.5 text-center shadow-2xs dark:border-gold/30 dark:bg-primary/15">
-            <span className="text-[9px] font-medium uppercase tracking-wider text-text-muted">
-              Halaman
-            </span>
-            <span className="mt-0.5 text-xs font-bold tabular-nums text-text">
-              {parsedPage} / {TOTAL_MUSHAF_PAGES}
-            </span>
-          </div>
-
-          <div className="flex flex-col items-center justify-center rounded-xl border border-gold/35 bg-surface px-2 py-1.5 text-center shadow-2xs dark:border-gold/25">
-            <span className="text-[9px] font-medium uppercase tracking-wider text-text-muted">
-              Bagian
-            </span>
-            <span className="mt-0.5 text-xs font-semibold text-primary-ink dark:text-gold">
-              Juz {headerJuz}
-            </span>
-          </div>
-        </section>
-
+      <main className="mx-auto w-full max-w-[680px] flex-1 px-2 sm:px-4 pt-3.5">
         {isLoading ? (
-          <div className="rounded-2xl border-2 border-gold/40 bg-[#FAF6EA] p-4 sm:p-7 space-y-3 dark:bg-[#0D1A13]">
+          <div className="rounded-2xl border-2 border-primary/35 bg-[#F7F3E8] p-4 sm:p-6 space-y-3 dark:border-primary/40 dark:bg-[#0B1912]">
             <Skeleton className="mx-auto h-12 w-full rounded-xl" />
-            {Array.from({ length: 12 }).map((_, idx) => (
+            {Array.from({ length: 14 }).map((_, idx) => (
               <Skeleton key={idx} className="h-6 w-full" />
             ))}
           </div>
@@ -275,135 +299,122 @@ export default function MushafPageView() {
             onRetry={handleRetry}
           />
         ) : (
-          <MushafPageFrame pageNumber={parsedPage}>
-            <div
-              className={cn(
-                'select-text',
-                isOpeningPage
-                  ? 'flex min-h-[360px] flex-col justify-center space-y-1.5 sm:min-h-[440px]'
-                  : 'space-y-1',
-              )}
+          <div key={parsedPage} className="animate-tab-enter">
+            <MushafPageFrame
+              pageNumber={parsedPage}
+              leftLabel={firstSurahName}
+              rightLabel={`Juz ${headerJuz}`}
             >
-              {pageData.lines.map((line, lineIdx) => {
-                const surahMeta = surahMetaMap.get(line.surahNumber)
-                const showSurahBanner = Boolean(line.startsAtSurahHead && surahMeta)
-                const showBasmalah =
-                  showSurahBanner &&
-                  line.surahNumber !== 1 &&
-                  line.surahNumber !== 9
-                const shouldCenterLine =
-                  isOpeningPage ||
-                  (Boolean(line.isEndOfSurah) && line.words.length <= 4)
+              <div
+                className={cn(
+                  'select-none',
+                  isOpeningPage
+                    ? 'flex min-h-[360px] flex-col justify-center space-y-1.5 sm:min-h-[440px]'
+                    : 'space-y-0.5',
+                )}
+              >
+                {pageData.lines.map((line, lineIdx) => {
+                  const surahMeta = surahMetaMap.get(line.surahNumber)
+                  const showSurahBanner = Boolean(
+                    line.startsAtSurahHead && surahMeta,
+                  )
+                  const showBasmalah =
+                    showSurahBanner &&
+                    line.surahNumber !== 1 &&
+                    line.surahNumber !== 9
+                  const shouldCenterLine =
+                    isOpeningPage ||
+                    (Boolean(line.isEndOfSurah) && line.words.length <= 4)
 
-                return (
-                  <Fragment key={`${line.surahNumber}-${line.lineNumber}-${lineIdx}`}>
-                    {showSurahBanner && surahMeta && (
-                      <MushafSurahHeader
-                        nameArabic={surahMeta.nameArabic || surahMeta.nameLatin}
-                        surahNumber={surahMeta.number}
-                        totalAyahs={surahMeta.totalAyahs}
-                      />
-                    )}
+                  return (
+                    <Fragment
+                      key={`${line.surahNumber}-${line.lineNumber}-${lineIdx}`}
+                    >
+                      {showSurahBanner && surahMeta && (
+                        <MushafSurahHeader
+                          nameArabic={surahMeta.nameArabic || surahMeta.nameLatin}
+                          surahNumber={surahMeta.number}
+                          totalAyahs={surahMeta.totalAyahs}
+                        />
+                      )}
 
-                    {showBasmalah && (
-                      <p
+                      {showBasmalah && (
+                        <p
+                          dir="rtl"
+                          lang="ar"
+                          className="mb-1 text-center font-arab text-[clamp(15px,4.5cqi,24px)] leading-[1.9] text-text"
+                        >
+                          بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ
+                        </p>
+                      )}
+
+                      <div
                         dir="rtl"
                         lang="ar"
-                        className="mb-1.5 text-center font-arab text-[clamp(1.1rem,4.5vw,1.5rem)] leading-[1.9] text-text"
+                        style={
+                          useQcfFont && loadedFontFamily
+                            ? { fontFamily: `'${loadedFontFamily}', serif` }
+                            : undefined
+                        }
+                        className={cn(
+                          'flex w-full flex-nowrap items-center whitespace-nowrap text-text',
+                          useQcfFont
+                            ? 'text-[clamp(14px,5.05cqi,28px)] leading-[1.82]'
+                            : 'font-arab text-[clamp(13.5px,4.35cqi,23px)] leading-[2.05]',
+                          shouldCenterLine
+                            ? 'justify-center gap-x-1.5'
+                            : 'justify-between',
+                        )}
                       >
-                        بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ
-                      </p>
-                    )}
+                        {line.words.map((word) => {
+                          const isAllah = isAllahWord(word.text)
 
-                    <div
-                      dir="rtl"
-                      lang="ar"
-                      className={cn(
-                        'flex flex-wrap items-center font-arab text-text',
-                        arabSizeClass,
-                        shouldCenterLine
-                          ? 'justify-center gap-x-2'
-                          : 'justify-between gap-x-1',
-                      )}
-                    >
-                      {line.words.map((word) =>
-                        word.isAyahEnd ? (
-                          <MushafAyahEndMarker
-                            key={word.id}
-                            ayahNumber={word.ayahNumber}
-                          />
-                        ) : (
-                          <span
-                            key={word.id}
-                            className={cn(
-                              'whitespace-nowrap',
-                              isAllahWord(word.text) &&
-                                'text-[#9A6B16] dark:text-gold',
-                            )}
-                          >
-                            {word.text}
-                          </span>
-                        ),
-                      )}
-                    </div>
-                  </Fragment>
-                )
-              })}
-            </div>
-          </MushafPageFrame>
+                          if (useQcfFont) {
+                            return (
+                              <span
+                                key={word.id}
+                                aria-label={
+                                  word.isAyahEnd
+                                    ? `Ayat ${word.ayahNumber}`
+                                    : undefined
+                                }
+                                className={cn(
+                                  'shrink-0',
+                                  (word.isAyahEnd || isAllah) &&
+                                    'text-primary-ink dark:text-primary',
+                                )}
+                              >
+                                {word.codeV1}
+                              </span>
+                            )
+                          }
+
+                          return word.isAyahEnd ? (
+                            <MushafAyahEndMarker
+                              key={word.id}
+                              ayahNumber={word.ayahNumber}
+                            />
+                          ) : (
+                            <span
+                              key={word.id}
+                              className={cn(
+                                'shrink-0',
+                                isAllah && 'text-primary-ink dark:text-primary',
+                              )}
+                            >
+                              {word.text}
+                            </span>
+                          )
+                        })}
+                      </div>
+                    </Fragment>
+                  )
+                })}
+              </div>
+            </MushafPageFrame>
+          </div>
         )}
       </main>
-
-      {/* Navigasi Halaman Sebelumnya / Berikutnya */}
-      <nav
-        aria-label="Navigasi halaman mushaf"
-        className="mx-auto mt-4 flex w-full max-w-[760px] items-center justify-between gap-3 px-2.5 sm:px-4"
-      >
-        <button
-          type="button"
-          disabled={parsedPage <= 1}
-          onClick={() => goToPage(parsedPage - 1)}
-          className="inline-flex h-11 flex-1 items-center justify-center gap-1.5 rounded-xl border border-border bg-surface px-4 text-xs font-semibold text-text transition-colors hover:border-primary/40 hover:bg-surface-elevated disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
-        >
-          <ChevronLeft size={16} />
-          <span>Sebelumnya</span>
-        </button>
-
-        <span className="shrink-0 text-xs font-semibold tabular-nums text-text-muted">
-          {parsedPage} / {TOTAL_MUSHAF_PAGES}
-        </span>
-
-        <button
-          type="button"
-          disabled={parsedPage >= TOTAL_MUSHAF_PAGES}
-          onClick={() => goToPage(parsedPage + 1)}
-          className="inline-flex h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-primary px-4 text-xs font-semibold text-primary-fg transition-opacity hover:opacity-95 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
-        >
-          <span>Berikutnya</span>
-          <ChevronRight size={16} />
-        </button>
-      </nav>
-
-      <ReadingSettingsSheet
-        isOpen={isSettingsOpen}
-        onClose={() => setIsSettingsOpen(false)}
-        arabSize={settings.arabSize}
-        showTranslation={settings.showTranslation}
-        showTransliteration={settings.showTransliteration}
-        showTajwid={settings.showTajwid}
-        onUpdateArabSize={(size) => updateSettings({ arabSize: size })}
-        onUpdateTranslation={(val) => updateSettings({ showTranslation: val })}
-        onUpdateTransliteration={(val) =>
-          updateSettings({ showTransliteration: val })
-        }
-        onUpdateTajwid={(val) => updateSettings({ showTajwid: val })}
-        onOpenTajwidHelp={() => setIsTajwidHelpOpen(true)}
-      />
-
-      <TajwidLegendModal
-        isOpen={isTajwidHelpOpen}
-        onClose={() => setIsTajwidHelpOpen(false)}
-      />
     </div>
   )
 }
