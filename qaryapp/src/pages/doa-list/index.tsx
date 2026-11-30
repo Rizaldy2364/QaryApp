@@ -1,5 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
+import {
+  Link,
+  useLocation,
+  useNavigate,
+  useNavigationType,
+  useSearchParams,
+} from 'react-router'
 import {
   ArrowLeft,
   BookOpen,
@@ -27,6 +33,7 @@ import { Skeleton } from '../../components/feedback/Skeleton'
 import { EmptyState } from '../../components/feedback/EmptyState'
 import { ErrorState } from '../../components/feedback/ErrorState'
 import { loadDoaData } from '../../features/doa/api'
+import { DoaHeaderIllustration } from '../../features/doa/components/DoaHeaderIllustration'
 import { useDoaFavorites } from '../../features/doa/useDoaFavorites'
 import { useSettings } from '../../features/settings/useSettings'
 import { usePageTitle } from '../../lib/usePageTitle'
@@ -54,8 +61,14 @@ function getCategoryIcon(categoryId: string): ReactNode {
 export default function DoaListPage() {
   const navigate = useNavigate()
   const location = useLocation()
+  const navigationType = useNavigationType()
   const [searchParams, setSearchParams] = useSearchParams()
   const selectedCategoryId = searchParams.get('kategori')
+  const [hasInteractedCategories, setHasInteractedCategories] = useState(false)
+  const [selectedDoaForHeader, setSelectedDoaForHeader] = useState<{
+    categoryId: string
+    title: string
+  } | null>(null)
 
   const { settings } = useSettings()
   const { isFavorite, toggleFavorite, feedbackMessage } = useDoaFavorites()
@@ -168,12 +181,16 @@ export default function DoaListPage() {
   }, [selectedCategoryId])
 
   const handleSelectCategory = (categoryId: string) => {
+    setHasInteractedCategories(true)
+    setSelectedDoaForHeader(null)
     setSearchQuery('')
     setIsDoaIndexOpen(false)
     setSearchParams({ kategori: categoryId }, { state: { fromDoaCategories: true } })
   }
 
   const handleBackToCategories = () => {
+    setHasInteractedCategories(true)
+    setSelectedDoaForHeader(null)
     setSearchQuery('')
     setIsDoaIndexOpen(false)
     const fromCategories = Boolean(
@@ -186,9 +203,10 @@ export default function DoaListPage() {
     }
   }
 
-  const handleJumpToDoa = (doaId: string | number) => {
+  const handleJumpToDoa = (doa: Doa) => {
     setIsDoaIndexOpen(false)
-    const el = document.getElementById(`doa-card-${doaId}`)
+    setSelectedDoaForHeader({ categoryId: doa.categoryId, title: doa.title })
+    const el = document.getElementById(`doa-card-${doa.id}`)
     if (el) {
       const top = el.getBoundingClientRect().top + window.scrollY - 76
       window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' })
@@ -202,45 +220,61 @@ export default function DoaListPage() {
     const categoryTitle = activeCategory.name.toLowerCase().startsWith('doa')
       ? activeCategory.name
       : `Doa ${activeCategory.name}`
+    const headerIllustrationTitle =
+      selectedDoaForHeader?.categoryId === activeCategory.id
+        ? selectedDoaForHeader.title
+        : categoryDoaList[0]?.title ?? activeCategory.name
+    const categoryViewAnimClass =
+      navigationType === 'POP' ? 'animate-page-pop' : 'animate-page-push'
 
     return (
-      <div className="min-h-screen pb-14">
+      <div
+        key={`doa-category-${selectedCategoryId}`}
+        className={cn('min-h-screen pb-14', categoryViewAnimClass)}
+      >
         <div className="sr-only" role="status" aria-live="polite">
           {feedbackMessage}
         </div>
 
-        {/* Header Besar Bertuliskan Jenis Doa yang Dipilih */}
-        <header className="relative overflow-hidden bg-gradient-to-b from-[#1F7A4D] via-[#176340] to-[#0B2E20] text-white pt-4 pb-8 shadow-sm">
-          <div className="mx-auto max-w-[720px] px-4">
-            <div className="flex items-center justify-between">
-              <button
-                type="button"
-                onClick={handleBackToCategories}
-                aria-label="Kembali ke pilihan jenis doa"
-                className="flex h-11 w-11 items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25 active:scale-95 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white cursor-pointer"
-              >
-                <ArrowLeft className="h-5 w-5" strokeWidth={1.75} />
-              </button>
-              <span className="rounded-full bg-white/15 px-3 py-1 text-xs font-medium text-[#F7F5EC]">
-                {categoryDoaList.length} Doa
-              </span>
-            </div>
+        {/* Header Hero Card Berujung Membulat Halus + Ilustrasi SVG Tematik */}
+        <div className="mx-auto max-w-[720px] px-4 pt-3">
+          <header className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#1F7A4D] via-[#176340] to-[#0B2E20] p-5 text-white shadow-md">
+            <DoaHeaderIllustration
+              categoryId={activeCategory.id}
+              doaTitle={headerIllustrationTitle}
+            />
 
-            <div className="mt-5 flex items-center gap-3.5">
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white/15 text-[#E0B863] ring-1 ring-white/20">
-                {getCategoryIcon(activeCategory.id)}
+            <div className="relative z-10">
+              <div className="flex items-center justify-between">
+                <button
+                  type="button"
+                  onClick={handleBackToCategories}
+                  aria-label="Kembali ke pilihan jenis doa"
+                  className="flex h-11 w-11 items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25 active:scale-95 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white cursor-pointer"
+                >
+                  <ArrowLeft className="h-5 w-5" strokeWidth={1.75} />
+                </button>
+                <span className="rounded-full border border-white/15 bg-black/20 px-3 py-1 text-xs font-medium text-[#F7F5EC] backdrop-blur-xs">
+                  {categoryDoaList.length} Doa
+                </span>
               </div>
-              <div className="min-w-0">
-                <p className="text-xs font-medium uppercase tracking-wider text-[#E0B863]">
-                  Kumpulan Doa
-                </p>
-                <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
-                  {categoryTitle}
-                </h1>
+
+              <div className="mt-5 flex items-center gap-3.5">
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white/15 text-[#E0B863] ring-1 ring-white/20 backdrop-blur-xs">
+                  {getCategoryIcon(activeCategory.id)}
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs font-medium uppercase tracking-wider text-[#E0B863] drop-shadow-xs">
+                    Kumpulan Doa
+                  </p>
+                  <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white drop-shadow-xs">
+                    {categoryTitle}
+                  </h1>
+                </div>
               </div>
             </div>
-          </div>
-        </header>
+          </header>
+        </div>
 
         <main className="mx-auto max-w-[720px] px-4 pt-4 space-y-4">
           {/* Fitur Daftar Doa (Sticky mengikuti scroll, tinggi ringkas, tombol kembali di kiri) */}
@@ -272,31 +306,36 @@ export default function DoaListPage() {
                 </button>
               </Card>
 
-              {isDoaIndexOpen && (
-                <div
-                  role="menu"
-                  aria-label={`Daftar ${categoryTitle}`}
-                  className="absolute left-0 right-0 top-full mt-2 z-30 max-h-64 overflow-y-auto divide-y divide-border/70 rounded-2xl border border-border bg-surface shadow-xl"
-                >
-                  {categoryDoaList.map((item, idx) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      role="menuitem"
-                      onClick={() => handleJumpToDoa(item.id)}
-                      className="flex w-full items-center gap-3 px-3.5 py-2.5 text-left text-sm hover:bg-primary-soft/25 transition-colors cursor-pointer"
-                    >
-                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary-soft text-xs font-semibold text-primary-ink">
-                        {idx + 1}
-                      </span>
-                      <span className="flex-1 truncate font-medium text-text">
-                        {item.title}
-                      </span>
-                      <ChevronRight className="h-4 w-4 shrink-0 text-text-muted" />
-                    </button>
-                  ))}
-                </div>
-              )}
+              <div
+                role="menu"
+                aria-label={`Daftar ${categoryTitle}`}
+                aria-hidden={!isDoaIndexOpen}
+                className={cn(
+                  'absolute left-0 right-0 top-full mt-2 z-30 overflow-y-auto divide-y divide-border/70 rounded-2xl border border-border bg-surface shadow-xl transition-all duration-200 origin-top',
+                  isDoaIndexOpen
+                    ? 'max-h-64 opacity-100 scale-y-100'
+                    : 'pointer-events-none max-h-0 border-transparent opacity-0 scale-y-95',
+                )}
+              >
+                {categoryDoaList.map((item, idx) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="menuitem"
+                    tabIndex={isDoaIndexOpen ? 0 : -1}
+                    onClick={() => handleJumpToDoa(item)}
+                    className="flex w-full items-center gap-3 px-3.5 py-2.5 text-left text-sm hover:bg-primary-soft/25 transition-colors cursor-pointer"
+                  >
+                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary-soft text-xs font-semibold text-primary-ink">
+                      {idx + 1}
+                    </span>
+                    <span className="flex-1 truncate font-medium text-text">
+                      {item.title}
+                    </span>
+                    <ChevronRight className="h-4 w-4 shrink-0 text-text-muted" />
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
 
@@ -413,7 +452,15 @@ export default function DoaListPage() {
   // TAMPILAN 1: CARD BERSUSUN PILIH JENIS DOA
   // ==========================================================
   return (
-    <div className="min-h-screen pb-12">
+    <div
+      key="doa-categories"
+      className={cn(
+        'min-h-screen pb-12',
+        hasInteractedCategories || navigationType === 'POP'
+          ? 'animate-page-pop'
+          : '',
+      )}
+    >
       <Header
         title="Doa Harian"
         subtitle="Pilih jenis doa sesuai kebutuhan"
