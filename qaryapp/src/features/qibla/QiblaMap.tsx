@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
-import { LocateFixed, Compass, Plus, Minus, Ruler, Route, AlertCircle, AlertTriangle } from 'lucide-react'
+import { LocateFixed, Compass, Plus, Minus, Ruler, Route, AlertCircle, AlertTriangle, Moon, Sun, Loader2 } from 'lucide-react'
 import { KAABA_COORDS, computeGeodesicPoints } from './lib/qibla'
 import type { CompassAccuracySource } from './useQiblaCompass'
 
@@ -15,6 +15,10 @@ export interface QiblaMapProps {
   hasSensor: boolean
   accuracySource: CompassAccuracySource
   mapTheme: 'light' | 'dark'
+  initialCenter?: [number, number]
+  initialZoom?: number
+  onViewportChange?: (viewport: { center: [number, number]; zoom: number }) => void
+  onToggleMapTheme: () => void
 }
 
 function buildUserArrowHtml(rotationDeg: number, isAligned: boolean): string {
@@ -48,13 +52,27 @@ export default function QiblaMap({
   hasSensor,
   accuracySource,
   mapTheme,
+  initialCenter,
+  initialZoom,
+  onViewportChange,
+  onToggleMapTheme,
 }: QiblaMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const mapRef = useRef<L.Map | null>(null)
+  const haloLineRef = useRef<L.Polyline | null>(null)
   const routeLineRef = useRef<L.Polyline | null>(null)
+  const moveEndHandlerRef = useRef<(() => void) | null>(null)
   const userMarkerRef = useRef<L.Marker | null>(null)
   const lastAlignedRef = useRef<boolean | null>(null)
+  const initialCenterRef = useRef<[number, number]>(initialCenter ?? [userLat, userLng])
+  const initialZoomRef = useRef<number>(initialZoom ?? 17)
+  const onViewportChangeRef = useRef(onViewportChange)
+  const [isTilesLoading, setIsTilesLoading] = useState(true)
   const [showGuide, setShowGuide] = useState(false)
+
+  useEffect(() => {
+    onViewportChangeRef.current = onViewportChange
+  }, [onViewportChange])
   const [cardOffsetY, setCardOffsetY] = useState(0)
   const [isDraggingCard, setIsDraggingCard] = useState(false)
   const dragStateRef = useRef<{ startY: number; startOffset: number } | null>(null)
@@ -103,16 +121,34 @@ export default function QiblaMap({
     if (!container) return
 
     const map = L.map(container, {
-      center: [userLat, userLng],
-      zoom: 17,
+      center: initialCenterRef.current,
+      zoom: initialZoomRef.current,
       zoomControl: false,
       attributionControl: true,
     })
 
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    const tileLayer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
       attribution: '&copy; OpenStreetMap',
     }).addTo(map)
+
+    let settled = false
+    const finishLoading = () => {
+      if (settled) return
+      settled = true
+      setIsTilesLoading(false)
+    }
+    tileLayer.once('load', finishLoading)
+    const fallbackTimer = window.setTimeout(finishLoading, 600)
+
+    const handleViewportSync = () => {
+      const c = map.getCenter()
+      onViewportChangeRef.current?.({
+        center: [c.lat, c.lng],
+        zoom: map.getZoom(),
+      })
+    }
+    map.on('moveend', handleViewportSync)
 
     const points = computeGeodesicPoints(
       userLat,
@@ -123,7 +159,7 @@ export default function QiblaMap({
     )
 
     // Halo hijau halus di bawah garis emas agar kontras di berbagai tema peta
-    L.polyline(points, {
+    const haloLine = L.polyline(points, {
       color: '#1F7A4D',
       weight: 7,
       opacity: 0.35,
@@ -158,13 +194,22 @@ export default function QiblaMap({
       .bindPopup("<strong>Ka'bah</strong><br/>Masjidil Haram, Mekkah")
 
     mapRef.current = map
+    haloLineRef.current = haloLine
     routeLineRef.current = qiblaLine
     userMarkerRef.current = userMarker
     lastAlignedRef.current = false
 
     return () => {
+      window.clearTimeout(fallbackTimer)
+      tileLayer.off('load', finishLoading)
+      map.off('moveend', handleViewportSync)
+      if (moveEndHandlerRef.current) {
+        map.off('moveend', moveEndHandlerRef.current)
+        moveEndHandlerRef.current = null
+      }
       map.remove()
       mapRef.current = null
+      haloLineRef.current = null
       routeLineRef.current = null
       userMarkerRef.current = null
       lastAlignedRef.current = null
@@ -195,15 +240,67 @@ export default function QiblaMap({
     }
   }, [arrowRotation, isAligned])
 
+  const clearPendingMoveEnd = (map: L.Map) => {
+    if (moveEndHandlerRef.current) {
+      map.off('moveend', moveEndHandlerRef.current)
+      moveEndHandlerRef.current = null
+    }
+  }
+
+  const restoreQiblaLines = () => {
+    routeLineRef.current?.setStyle({ opacity: 0.95 })
+    haloLineRef.current?.setStyle({ opacity: 0.35 })
+  }
+
   const handleFocusUser = () => {
-    mapRef.current?.setView([userLat, userLng], 17, { animate: true })
+    const map = mapRef.current
+    if (!map) return
+
+    // Cegah getaran jika kamera sudah berada tepat di lokasi pengguna
+    if (
+      map.getCenter().distanceTo([userLat, userLng]) < 50 &&
+      Math.abs(map.getZoom() - 17) < 0.5
+    ) {
+      return
+    }
+
+    clearPendingMoveEnd(map)
+    map.stop()
+
+    // Sembunyikan sementara garis Kiblat saat zoom-in besar agar SVG tidak menutup layar
+    if (Math.abs(17 - map.getZoom()) > 4) {
+      routeLineRef.current?.setStyle({ opacity: 0 })
+      haloLineRef.current?.setStyle({ opacity: 0 })
+      const onMoveEnd = () => {
+        restoreQiblaLines()
+        moveEndHandlerRef.current = null
+      }
+      moveEndHandlerRef.current = onMoveEnd
+      map.once('moveend', onMoveEnd)
+    }
+
+    map.flyTo([userLat, userLng], 17, {
+      animate: true,
+      duration: 1.2,
+      easeLinearity: 0.25,
+    })
   }
 
   const handleFitKaabaRoute = () => {
+    const map = mapRef.current
     const line = routeLineRef.current
-    if (line && mapRef.current) {
-      mapRef.current.fitBounds(line.getBounds(), { padding: [48, 48], animate: true })
-    }
+    if (!map || !line) return
+
+    clearPendingMoveEnd(map)
+    restoreQiblaLines()
+    map.stop()
+    map.flyToBounds(line.getBounds(), {
+      paddingTopLeft: [24, 120],
+      paddingBottomRight: [24, 240],
+      animate: true,
+      duration: 1.4,
+      easeLinearity: 0.25,
+    })
   }
 
   const handleZoomIn = () => {
@@ -212,6 +309,18 @@ export default function QiblaMap({
 
   const handleZoomOut = () => {
     mapRef.current?.zoomOut()
+  }
+
+  const handleThemeToggleClick = () => {
+    const map = mapRef.current
+    if (map && onViewportChange) {
+      const center = map.getCenter()
+      onViewportChange({
+        center: [center.lat, center.lng],
+        zoom: map.getZoom(),
+      })
+    }
+    onToggleMapTheme()
   }
 
   return (
@@ -225,8 +334,42 @@ export default function QiblaMap({
         aria-label="Peta arah Kiblat"
       />
 
-      {/* Kontrol Zoom Mengambang di Sisi Kanan */}
-      <div className="absolute right-3 top-1/2 -translate-y-1/2 z-[450] flex flex-col gap-1.5">
+      {/* Overlay Transisi Halus Saat Remount / Memuat Tile Peta */}
+      <div
+        aria-hidden={!isTilesLoading}
+        className={`pointer-events-none absolute inset-0 z-[400] flex items-center justify-center backdrop-blur-[2px] transition-opacity duration-300 ${
+          mapTheme === 'dark' ? 'bg-[#0D1117]/80 text-white' : 'bg-[#E5E3DF]/80 text-text'
+        } ${isTilesLoading ? 'opacity-100' : 'opacity-0'}`}
+      >
+        <div className="inline-flex items-center gap-2 rounded-full border border-border/60 bg-surface/90 px-3.5 py-1.5 text-xs font-medium text-text shadow-sm backdrop-blur-md">
+          <Loader2 size={14} className="animate-spin text-primary" />
+          <span>Memuat peta...</span>
+        </div>
+      </div>
+
+      {/* Kontrol Tema Peta & Zoom Mengambang di Sisi Kanan */}
+      <div className="absolute right-3 top-1/2 -translate-y-1/2 z-[450] flex flex-col gap-2">
+        <button
+          type="button"
+          onClick={handleThemeToggleClick}
+          aria-label={
+            mapTheme === 'dark'
+              ? 'Ubah tema peta ke terang'
+              : 'Ubah tema peta ke gelap'
+          }
+          title={
+            mapTheme === 'dark'
+              ? 'Ubah tema peta ke terang'
+              : 'Ubah tema peta ke gelap'
+          }
+          className="flex h-9 w-9 items-center justify-center rounded-xl bg-surface/85 dark:bg-[#0E2019]/85 backdrop-blur-md border border-border/80 dark:border-white/15 text-text dark:text-white shadow-md hover:bg-surface cursor-pointer transition-colors"
+        >
+          {mapTheme === 'dark' ? (
+            <Sun size={16} className="transition-transform duration-200" />
+          ) : (
+            <Moon size={16} className="transition-transform duration-200" />
+          )}
+        </button>
         <button
           type="button"
           onClick={handleZoomIn}
