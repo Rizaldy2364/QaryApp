@@ -23,6 +23,8 @@ const MushafPageView = lazy(() => import('../pages/mushaf-page'))
 const JuzDetailPage = lazy(() => import('../pages/juz-detail'))
 const DoaListPage = lazy(() => import('../pages/doa-list'))
 const DoaDetailPage = lazy(() => import('../pages/doa-detail'))
+const HaditsListPage = lazy(() => import('../pages/hadits-list'))
+const HaditsDetailPage = lazy(() => import('../pages/hadits-detail'))
 const LocationPage = lazy(() => import('../pages/location'))
 const CountryPage = lazy(() => import('../pages/country'))
 const PrayerTimesPage = lazy(() => import('../pages/prayer-times'))
@@ -62,6 +64,8 @@ export function AppRouter() {
             <Route path="/quran/:surahNumber" element={<SurahDetailPage />} />
             <Route path="/doa" element={<DoaListPage />} />
             <Route path="/doa/:doaId" element={<DoaDetailPage />} />
+            <Route path="/hadits" element={<HaditsListPage />} />
+            <Route path="/hadits/:number" element={<HaditsDetailPage />} />
             <Route path="/lokasi" element={<LocationPage />} />
             <Route path="/lokasi/negara" element={<CountryPage />} />
             <Route path="/jadwal-sholat" element={<PrayerTimesPage />} />

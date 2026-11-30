@@ -13,8 +13,11 @@ interface HeaderProps {
 
 function getFallbackRoute(pathname: string): string {
   if (pathname.startsWith('/quran/')) return '/quran'
-  if (pathname === '/quran' || pathname === '/doa') return '/quran-doa'
+  if (pathname === '/quran' || pathname === '/doa' || pathname === '/hadits') {
+    return '/quran-doa'
+  }
   if (pathname.startsWith('/doa/')) return '/doa'
+  if (pathname.startsWith('/hadits/')) return '/hadits'
   if (pathname === '/profil/sumber-data') return '/profil'
   if (pathname === '/masuk' || pathname === '/daftar') return '/profil'
   if (pathname === '/lokasi/negara') return '/lokasi'

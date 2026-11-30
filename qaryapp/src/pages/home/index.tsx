@@ -4,8 +4,6 @@ import {
   MapPin,
   Check,
   BookOpen,
-  Heart,
-  CircleDot,
   Sunrise,
   Sun,
   Sunset,
@@ -29,15 +27,19 @@ import { scheduleQuranIdlePrefetch } from '../../features/quran/prefetch'
 import {
   FIVE_PRAYERS,
   cleanPrayerTime,
+  getNextPrayerLabelAfter,
   parseTimeInZone,
   resolveActivePrayerDisplay,
 } from '../../features/prayer-times/lib/prayer-calculations'
+import { useGraceCountdown } from '../../features/prayer-times/lib/useGraceCountdown'
 import { getPrayerTheme } from '../../features/prayer-times/lib/prayer-theme'
 import { PrayerSkyBackdrop } from '../../features/prayer-times/components/PrayerSkyBackdrop'
 import { PrayerCountdown } from './PrayerCountdown'
 import { usePageTitle } from '../../lib/usePageTitle'
 import { Card } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
+import { LibraryMenuGrid } from '../../components/ui/LibraryMenuGrid'
+import { LastReadBackdrop } from '../../components/ui/LastReadBackdrop'
 import { Skeleton } from '../../components/feedback/Skeleton'
 import { EmptyState } from '../../components/feedback/EmptyState'
 import { ErrorState } from '../../components/feedback/ErrorState'
@@ -97,6 +99,12 @@ export default function HomePage() {
     () => resolveActivePrayerDisplay(nextPrayer, currentTime),
     [nextPrayer, currentTime],
   )
+  const graceCountdown = useGraceCountdown(
+    activeDisplay.isGracePeriod ? activeDisplay.graceEndsAt : null,
+    () => setCurrentTime(new Date()),
+  )
+  const graceNextPrayerLabel =
+    nextPrayer?.label || getNextPrayerLabelAfter(activeDisplay.prayerName)
   const activeTheme = useMemo(
     () => getPrayerTheme(activeDisplay.prayerName),
     [activeDisplay.prayerName],
@@ -237,12 +245,6 @@ export default function HomePage() {
       ? prayerTimeline.find((item) => item.name === activeDisplay.prayerName)
           ?.cleanTime
       : nextPrayer?.timeStr) || '--:--'
-
-  // Persentase khatam Quran (berdasarkan nomor surah atau perkiraan 114 surah)
-  const quranCompletionPercent = useMemo(() => {
-    if (!lastRead) return 0
-    return Math.min(100, Math.max(1, Math.round((lastRead.surahNumber / 114) * 100)))
-  }, [lastRead])
 
   // ==========================================
   // JIKA LOKASI BELUM ADA
@@ -398,11 +400,19 @@ export default function HomePage() {
             </div>
           </div>
 
-          {/* Teks Hitung Mundur / Status Jeda 15 Menit */}
+          {/* Teks Hitung Mundur / Hitung Mundur Jeda 15 Menit */}
           {activeDisplay.isGracePeriod ? (
-            <p className="-mt-5 text-xs text-[#F7F5EC]/95 font-medium drop-shadow-xs">
-              Adzan, Iqomah &amp; Sholat
-            </p>
+            <div className="-mt-5 flex flex-col items-center">
+              <p className="text-xs text-[#F7F5EC]/95 font-medium drop-shadow-xs">
+                Jeda sholat ·{' '}
+                <span className="font-mono font-semibold tabular-nums" data-testid="home-grace-countdown">
+                  {graceCountdown || '15:00'}
+                </span>
+              </p>
+              <p className="mt-1 max-w-[290px] text-[11px] leading-snug text-[#F7F5EC]/75 drop-shadow-xs">
+                Waktu jeda 15 menit (adzan, iqomah &amp; sholat) sebelum hitung mundur {graceNextPrayerLabel}
+              </p>
+            </div>
           ) : (
             <PrayerCountdown
               targetDate={nextPrayer?.timeObj}
@@ -497,112 +507,55 @@ export default function HomePage() {
           </Card>
         )}
 
-        {/* 3 Kotak Pintasan Utama Bersebelahan: Al-Qur'an, Doa, dan Dzikir */}
+        {/* 4 Kotak Pintasan Utama (2x2): Al-Qur'an, Doa, Dzikir, dan Hadits */}
         <section aria-label="Menu Pintasan Utama" className="pt-1">
-          <div className="grid grid-cols-3 gap-3">
-            {/* 1. Al-Qur'an */}
-            <Link
-              to="/quran"
-              className="group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-2xl"
-            >
-              <Card
-                interactive
-                className="flex flex-col items-center justify-center p-4 text-center rounded-2xl border-border bg-surface shadow-xs transition-transform group-hover:scale-[1.02]"
-              >
-                <div className="mb-2.5 flex h-12 w-12 items-center justify-center rounded-2xl bg-primary-soft text-primary">
-                  <BookOpen className="h-6 w-6 stroke-[2]" />
-                </div>
-                <span className="text-xs font-semibold text-text">
-                  Al-Qur'an
-                </span>
-              </Card>
-            </Link>
-
-            {/* 2. Doa Harian */}
-            <Link
-              to="/doa"
-              className="group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-2xl"
-            >
-              <Card
-                interactive
-                className="flex flex-col items-center justify-center p-4 text-center rounded-2xl border-border bg-surface shadow-xs transition-transform group-hover:scale-[1.02]"
-              >
-                <div className="mb-2.5 flex h-12 w-12 items-center justify-center rounded-2xl bg-primary-soft text-primary">
-                  <Heart className="h-6 w-6 stroke-[2]" />
-                </div>
-                <span className="text-xs font-semibold text-text">
-                  Doa
-                </span>
-              </Card>
-            </Link>
-
-            {/* 3. Dzikir */}
-            <Link
-              to="/dzikir"
-              className="group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-2xl"
-            >
-              <Card
-                interactive
-                className="flex flex-col items-center justify-center p-4 text-center rounded-2xl border-border bg-surface shadow-xs transition-transform group-hover:scale-[1.02]"
-              >
-                <div className="mb-2.5 flex h-12 w-12 items-center justify-center rounded-2xl bg-primary-soft text-primary">
-                  <CircleDot className="h-6 w-6 stroke-[2]" />
-                </div>
-                <span className="text-xs font-semibold text-text">
-                  Dzikir
-                </span>
-              </Card>
-            </Link>
-          </div>
+          <LibraryMenuGrid />
         </section>
 
-        {/* Card: Quran Completion (Khatam Al-Qur'an / Terakhir Dibaca) */}
-        <section aria-label="Kemajuan Baca Al-Qur'an">
+        {/* Card: Terakhir Dibaca */}
+        <section aria-label="Terakhir Dibaca Al-Qur'an">
           <Link
             to={
               lastRead
-                ? `/quran/${lastRead.surahNumber}?ayat=${lastRead.ayahNumber}`
-                : '/quran'
+                ? lastRead.pageNumber
+                  ? `/quran/page/${lastRead.pageNumber}`
+                  : `/quran/${lastRead.surahNumber}?ayat=${lastRead.ayahNumber}`
+                : '/quran/1'
             }
             className="block group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-2xl"
           >
-            <Card
-              interactive
-              className="relative flex items-center justify-between p-5 rounded-2xl border-border bg-surface shadow-xs group-hover:border-primary/40 transition-all"
-            >
-              <div className="flex-1 min-w-0 pr-4">
-                <div className="flex items-center justify-between">
-                  <h2 className="text-sm font-semibold text-text">
-                    Kemajuan Al-Qur'an
-                  </h2>
-                  <ChevronRight className="h-4 w-4 text-text-muted group-hover:text-primary transition-colors" />
+            <div className="relative flex items-center justify-between overflow-hidden rounded-2xl border border-emerald-500/25 p-4 text-white shadow-sm transition-transform group-hover:scale-[1.01]">
+              <LastReadBackdrop />
+
+              <div className="relative z-10 flex-1 min-w-0 pr-4">
+                <div className="inline-flex items-center gap-1.5 text-[11px] font-medium text-white/85">
+                  <BookOpen className="h-3.5 w-3.5 text-[#E0B863] shrink-0" />
+                  <span>Terakhir Dibaca</span>
                 </div>
 
-                <p className="mt-1 text-xs text-text-muted truncate">
+                <p className="mt-1 truncate text-base font-bold tracking-tight text-white">
                   {lastRead
-                    ? `Terakhir dibaca: ${lastReadSurahName || `Surah ${lastRead.surahNumber}`} ayat ${lastRead.ayahNumber}`
-                    : 'Mulai membaca Al-Qur\'an untuk memantau kemajuan'}
+                    ? lastReadSurahName || `Surah ${lastRead.surahNumber}`
+                    : 'Al-Fatihah'}{' '}
+                  <span className="font-medium text-white/80 text-xs">
+                    · {lastRead ? `Ayat ${lastRead.ayahNumber}` : 'Ayat 1'}
+                  </span>
                 </p>
 
-                {/* Progress bar kemajuan baca */}
-                <div className="mt-3 flex items-center gap-3">
-                  <div className="flex-1 h-2 rounded-full bg-border overflow-hidden">
-                    <div
-                      className="h-full rounded-full bg-primary transition-all duration-300"
-                      style={{ width: `${quranCompletionPercent}%` }}
-                    />
-                  </div>
-                  <span className="font-mono text-xs font-semibold text-text">
-                    {quranCompletionPercent}%
-                  </span>
-                </div>
+                <span className="mt-2 inline-flex items-center gap-1 rounded-full bg-[#E0B863] px-3 py-1 text-[11px] font-semibold text-[#1A1C1A] shadow-xs transition-all group-hover:brightness-105">
+                  <span>Lanjut Baca</span>
+                  <ChevronRight className="h-3 w-3" />
+                </span>
               </div>
 
-              {/* Ilustrasi Al-Qur'an Terbuka (SVG Aksara / Buku) */}
-              <div className="shrink-0 flex h-14 w-14 items-center justify-center rounded-2xl bg-primary-soft/40 text-primary">
-                <BookOpen className="h-8 w-8 text-primary" strokeWidth={1.5} />
+              {/* Kotak ikon kitab glassmorphism di sisi kanan */}
+              <div
+                aria-hidden="true"
+                className="relative z-10 shrink-0 flex h-14 w-14 items-center justify-center rounded-2xl border border-white/20 bg-white/15 text-white backdrop-blur-md"
+              >
+                <BookOpen className="h-7 w-7 text-white" strokeWidth={1.6} />
               </div>
-            </Card>
+            </div>
           </Link>
         </section>
       </div>

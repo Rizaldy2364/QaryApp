@@ -1,20 +1,23 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { Link } from 'react-router'
-import { BookOpen, Heart, CircleDot, Pause, Play, ChevronRight } from 'lucide-react'
+import {
+  Pause,
+  Play,
+  ChevronRight,
+} from 'lucide-react'
 import { Header } from '../../components/layout/Header'
-import { Card } from '../../components/ui/Card'
 import { IconButton } from '../../components/ui/IconButton'
+import { LibraryMenuGrid } from '../../components/ui/LibraryMenuGrid'
 import { Skeleton } from '../../components/feedback/Skeleton'
 import { getSurahDetail } from '../../features/quran/api'
 import { loadDoaData } from '../../features/doa/api'
 import { usePageTitle } from '../../lib/usePageTitle'
 import type { Doa } from '../../types'
 import featuredData from '../../data/featured.json'
-import {
-  MalamBackground,
-  SenjaBackground,
-  PolaBackground,
-} from './CarouselBackgrounds'
+import { ReflectionCardBackground } from './CarouselBackgrounds'
+import { getReflectionTheme, type ReflectionTheme } from './reflectionThemes'
+
+export const AUTO_SLIDE_INTERVAL_MS = 5500
 
 export interface CarouselCardItem {
   id: string
@@ -23,31 +26,39 @@ export interface CarouselCardItem {
   arabicText?: string
   translationText: string
   sourceOrRef: string
-  bgType: 'malam' | 'senja' | 'pola'
+  theme: ReflectionTheme
   actionUrl?: string
 }
 
 function getInitialReducedMotion(): boolean {
-  if (typeof window === 'undefined') return false
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+    return false
+  }
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches
 }
 
 export function QuranDoaPage() {
-  usePageTitle("Al-Qur'an & Doa")
+  usePageTitle('Pustaka')
   const [cards, setCards] = useState<CarouselCardItem[]>([])
   const [loading, setLoading] = useState(true)
   const [activeIndex, setActiveIndex] = useState(0)
-  const [isPaused, setIsPaused] = useState(false)
+  const [isPlaying, setIsPlaying] = useState(() => !getInitialReducedMotion())
+  const [timerResetKey, setTimerResetKey] = useState(0)
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(getInitialReducedMotion)
 
   const carouselRef = useRef<HTMLDivElement>(null)
+  const activeIndexRef = useRef(0)
   const isHoveredRef = useRef(false)
-  const isFocusedRef = useRef(false)
   const isInteractingTouchRef = useRef(false)
+  const isProgrammaticScrollRef = useRef(false)
+  const programmaticTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
   // Pantau perubahan preferensi reduced motion
   useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return
+    }
     const mediaQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
     const handler = (e: MediaQueryListEvent) => setPrefersReducedMotion(e.matches)
     mediaQuery.addEventListener('change', handler)
@@ -74,14 +85,15 @@ export function QuranDoaPage() {
             const detail = await getSurahDetail(v.surah)
             const targetAyah = detail.surah.ayahs?.find((a) => a.number === v.ayah)
             if (targetAyah) {
+              const id = `verse-${v.surah}-${v.ayah}`
               resolvedVerses.push({
-                id: `verse-${v.surah}-${v.ayah}`,
+                id,
                 type: 'verse',
                 badgeLabel: 'Ayat Pilihan',
                 arabicText: targetAyah.arabicText,
                 translationText: targetAyah.translationText,
                 sourceOrRef: `QS. ${detail.surah.nameLatin}: ${targetAyah.number}`,
-                bgType: 'malam',
+                theme: getReflectionTheme(id),
                 actionUrl: `/quran/${v.surah}?ayat=${v.ayah}`,
               })
             }
@@ -96,15 +108,16 @@ export function QuranDoaPage() {
           const dId = featuredData.doas[i]
           const d = doaMap.get(dId)
           if (d) {
+            const doaId = String(d.id)
             resolvedDoas.push({
-              id: `doa-${d.id}`,
+              id: doaId,
               type: 'doa',
               badgeLabel: 'Doa Pilihan',
               arabicText: d.arabic,
               translationText: d.translation,
               sourceOrRef: d.title,
-              bgType: 'senja',
-              actionUrl: `/doa/${d.id}`,
+              theme: getReflectionTheme(doaId),
+              actionUrl: `/doa/${doaId}`,
             })
           }
         }
@@ -115,13 +128,14 @@ export function QuranDoaPage() {
           const wId = featuredData.wordsOfWisdom[i]
           const d = doaMap.get(wId)
           if (d && d.fawaid) {
+            const id = `wisdom-${d.id}`
             resolvedWisdom.push({
-              id: `wisdom-${d.id}`,
+              id,
               type: 'wisdom',
               badgeLabel: 'Untaian Faidah',
               translationText: d.fawaid,
               sourceOrRef: `Faidah ${d.title}`,
-              bgType: 'pola',
+              theme: getReflectionTheme(id),
               actionUrl: `/doa/${d.id}`,
             })
           }
@@ -161,58 +175,79 @@ export function QuranDoaPage() {
   }, [])
 
   // Fungsi scroll ke kartu tertentu
-  const scrollToIndex = useCallback((index: number) => {
-    if (!carouselRef.current) return
+  const scrollToIndex = useCallback((index: number, resetTimer = false) => {
+    activeIndexRef.current = index
+    setActiveIndex(index)
+
+    if (resetTimer) {
+      setTimerResetKey((k) => k + 1)
+    }
+
     const container = carouselRef.current
+    if (!container) return
     const cardEl = container.children[index] as HTMLElement | undefined
     if (cardEl) {
-      container.scrollTo({
-        left: cardEl.offsetLeft - 16,
-        behavior: 'smooth',
-      })
-      setActiveIndex(index)
+      isProgrammaticScrollRef.current = true
+      if (programmaticTimeoutRef.current) {
+        clearTimeout(programmaticTimeoutRef.current)
+      }
+      programmaticTimeoutRef.current = setTimeout(() => {
+        isProgrammaticScrollRef.current = false
+      }, 650)
+
+      if (typeof container.scrollTo === 'function') {
+        container.scrollTo({
+          left: Math.max(0, cardEl.offsetLeft - 16),
+          behavior: 'smooth',
+        })
+      }
     }
   }, [])
 
-  // Auto-rotate 7 detik
+  // Bersihkan timeout scroll terprogram saat unmount
   useEffect(() => {
-    if (loading || cards.length <= 1 || isPaused || prefersReducedMotion) {
-      if (timerRef.current) clearInterval(timerRef.current)
+    return () => {
+      if (programmaticTimeoutRef.current) {
+        clearTimeout(programmaticTimeoutRef.current)
+      }
+    }
+  }, [])
+
+  // Auto-slide setiap 5.5 detik saat mode Play aktif
+  useEffect(() => {
+    if (timerRef.current) {
+      clearInterval(timerRef.current)
+      timerRef.current = null
+    }
+
+    if (loading || cards.length <= 1 || !isPlaying || prefersReducedMotion) {
       return
     }
 
     timerRef.current = setInterval(() => {
       if (
         isHoveredRef.current ||
-        isFocusedRef.current ||
         isInteractingTouchRef.current ||
         document.hidden
       ) {
         return
       }
 
-      setActiveIndex((prev) => {
-        const next = (prev + 1) % cards.length
-        if (carouselRef.current) {
-          const cardEl = carouselRef.current.children[next] as HTMLElement | undefined
-          if (cardEl) {
-            carouselRef.current.scrollTo({
-              left: cardEl.offsetLeft - 16,
-              behavior: 'smooth',
-            })
-          }
-        }
-        return next
-      })
-    }, 7000)
+      const next = (activeIndexRef.current + 1) % cards.length
+      scrollToIndex(next)
+    }, AUTO_SLIDE_INTERVAL_MS)
 
     return () => {
-      if (timerRef.current) clearInterval(timerRef.current)
+      if (timerRef.current) {
+        clearInterval(timerRef.current)
+        timerRef.current = null
+      }
     }
-  }, [cards.length, isPaused, loading, prefersReducedMotion])
+  }, [cards.length, isPlaying, loading, prefersReducedMotion, scrollToIndex, timerResetKey])
 
-  // Sinkronisasi index aktif saat scroll manual selesai
+  // Sinkronisasi index aktif saat scroll manual & reset timer interval
   const handleScroll = () => {
+    if (isProgrammaticScrollRef.current) return
     if (!carouselRef.current || cards.length === 0) return
     const container = carouselRef.current
     const scrollLeft = container.scrollLeft
@@ -228,15 +263,17 @@ export function QuranDoaPage() {
       }
     }
 
-    if (closestIdx !== activeIndex) {
+    if (closestIdx !== activeIndexRef.current) {
+      activeIndexRef.current = closestIdx
       setActiveIndex(closestIdx)
+      setTimerResetKey((k) => k + 1)
     }
   }
 
   return (
     <div className="pb-24 lg:pb-8">
       <Header
-        title="Al-Qur'an & Doa"
+        title="Pustaka"
         subtitle="Baca, renungkan, dan amalkan"
       />
 
@@ -248,7 +285,7 @@ export function QuranDoaPage() {
               <Skeleton className="h-5 w-36" />
               <Skeleton className="h-6 w-12" />
             </div>
-            <Skeleton className="h-[208px] w-full rounded-2xl" />
+            <Skeleton className="h-[222px] w-full rounded-2xl" />
           </div>
         ) : cards.length > 0 ? (
           <section
@@ -260,12 +297,6 @@ export function QuranDoaPage() {
             }}
             onMouseLeave={() => {
               isHoveredRef.current = false
-            }}
-            onFocus={() => {
-              isFocusedRef.current = true
-            }}
-            onBlur={() => {
-              isFocusedRef.current = false
             }}
             onTouchStart={() => {
               isInteractingTouchRef.current = true
@@ -279,19 +310,19 @@ export function QuranDoaPage() {
                 Renungan hari ini
               </h2>
               <div className="flex items-center gap-2">
-                <span className="text-xs text-text-muted">
+                <span className="text-xs text-text-muted" data-testid="carousel-counter">
                   {activeIndex + 1}/{cards.length}
                 </span>
                 <IconButton
-                  label={isPaused ? 'Putar carousel otomatis' : 'Jeda carousel otomatis'}
+                  label={isPlaying ? 'Jeda carousel otomatis' : 'Putar carousel otomatis'}
                   icon={
-                    isPaused ? (
-                      <Play className="h-4 w-4 text-text" />
-                    ) : (
+                    isPlaying ? (
                       <Pause className="h-4 w-4 text-text" />
+                    ) : (
+                      <Play className="h-4 w-4 text-text" />
                     )
                   }
-                  onClick={() => setIsPaused((prev) => !prev)}
+                  onClick={() => setIsPlaying((prev) => !prev)}
                   className="h-8 w-8 min-h-[44px] min-w-[44px] rounded-full"
                 />
               </div>
@@ -311,23 +342,21 @@ export function QuranDoaPage() {
                   role="group"
                   aria-roledescription="slide"
                   aria-label={`${card.badgeLabel}: slide ${idx + 1} dari ${cards.length}`}
-                  className="relative h-[208px] w-[calc(100vw-48px)] max-w-[calc(720px-32px)] shrink-0 snap-start overflow-hidden rounded-2xl p-5 shadow-xs select-none"
+                  className="relative flex h-[222px] w-[calc(100vw-48px)] max-w-[calc(720px-32px)] shrink-0 snap-start flex-col justify-between overflow-hidden rounded-2xl p-5 shadow-xs select-none"
                 >
-                  {/* Background Ilustrasi */}
-                  {card.bgType === 'malam' && <MalamBackground />}
-                  {card.bgType === 'senja' && <SenjaBackground />}
-                  {card.bgType === 'pola' && <PolaBackground />}
+                  {/* Background Visual Tematik + Gradient Overlay */}
+                  <ReflectionCardBackground theme={card.theme} />
 
                   {/* Top Badge */}
                   <div className="relative z-10 flex items-center justify-between">
-                    <span className="inline-block rounded-full bg-art-green-dark/70 px-2.5 py-0.5 text-[11px] font-medium text-white shadow-xs">
+                    <span className="inline-block rounded-full bg-emerald-950/65 px-2.5 py-0.5 text-[11px] font-medium text-white backdrop-blur-[2px] shadow-xs">
                       {card.badgeLabel}
                     </span>
                   </div>
 
                   {/* Isi Konten */}
-                  <div className="relative z-10 mt-3 flex h-[130px] flex-col justify-between text-white">
-                    <div className="overflow-hidden">
+                  <div className="relative z-10 mt-2 flex flex-1 flex-col justify-between text-white">
+                    <div className="min-h-0">
                       {card.arabicText ? (
                         <p
                           dir="rtl"
@@ -337,16 +366,18 @@ export function QuranDoaPage() {
                         </p>
                       ) : null}
                       <p
-                        className={`text-xs leading-relaxed text-art-cream/95 line-clamp-3 mt-1.5 ${
-                          card.type === 'wisdom' ? 'italic text-sm line-clamp-4' : ''
+                        className={`mt-1.5 pb-0.5 leading-relaxed text-art-cream/95 ${
+                          card.type === 'wisdom'
+                            ? 'italic text-sm line-clamp-4'
+                            : 'text-xs line-clamp-3'
                         }`}
                       >
                         &ldquo;{card.translationText}&rdquo;
                       </p>
                     </div>
 
-                    <div className="flex items-center justify-between pt-1">
-                      <span className="text-[11px] font-medium text-art-gold drop-shadow-xs truncate max-w-[70%]">
+                    <div className="flex items-center justify-between pt-2">
+                      <span className="text-[11px] font-medium text-art-gold drop-shadow-xs truncate max-w-[68%]">
                         {card.sourceOrRef}
                       </span>
                       {card.actionUrl && (
@@ -371,7 +402,7 @@ export function QuranDoaPage() {
                   key={idx}
                   type="button"
                   aria-label={`Buka slide ${idx + 1}`}
-                  onClick={() => scrollToIndex(idx)}
+                  onClick={() => scrollToIndex(idx, true)}
                   className={`h-2 rounded-full transition-all duration-200 cursor-pointer ${
                     activeIndex === idx
                       ? 'w-6 bg-primary'
@@ -383,66 +414,12 @@ export function QuranDoaPage() {
           </section>
         ) : null}
 
-        {/* Seksi Jelajahi: 3 Kotak Bersebelahan (Al-Qur'an, Doa, dan Dzikir) */}
+        {/* Seksi Jelajahi: 4 Kotak (2x2) Al-Qur'an, Doa, Dzikir, dan Hadits */}
         <section aria-label="Jelajahi Konten" className="mb-6">
           <h2 className="mb-3 text-[13px] leading-5 font-semibold text-text uppercase tracking-wider">
             Jelajahi
           </h2>
-          <div className="grid grid-cols-3 gap-3">
-            {/* 1. Al-Qur'an */}
-            <Link
-              to="/quran"
-              className="group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-2xl"
-            >
-              <Card
-                interactive
-                className="flex flex-col items-center justify-center p-4 text-center rounded-2xl border-border bg-surface shadow-xs transition-transform group-hover:scale-[1.02]"
-              >
-                <div className="mb-2.5 flex h-12 w-12 items-center justify-center rounded-2xl bg-primary-soft text-primary">
-                  <BookOpen className="h-6 w-6 stroke-[2]" />
-                </div>
-                <span className="text-xs font-semibold text-text">
-                  Al-Qur'an
-                </span>
-              </Card>
-            </Link>
-
-            {/* 2. Doa Harian */}
-            <Link
-              to="/doa"
-              className="group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-2xl"
-            >
-              <Card
-                interactive
-                className="flex flex-col items-center justify-center p-4 text-center rounded-2xl border-border bg-surface shadow-xs transition-transform group-hover:scale-[1.02]"
-              >
-                <div className="mb-2.5 flex h-12 w-12 items-center justify-center rounded-2xl bg-primary-soft text-primary">
-                  <Heart className="h-6 w-6 stroke-[2]" />
-                </div>
-                <span className="text-xs font-semibold text-text">
-                  Doa
-                </span>
-              </Card>
-            </Link>
-
-            {/* 3. Dzikir */}
-            <Link
-              to="/dzikir"
-              className="group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-2xl"
-            >
-              <Card
-                interactive
-                className="flex flex-col items-center justify-center p-4 text-center rounded-2xl border-border bg-surface shadow-xs transition-transform group-hover:scale-[1.02]"
-              >
-                <div className="mb-2.5 flex h-12 w-12 items-center justify-center rounded-2xl bg-primary-soft text-primary">
-                  <CircleDot className="h-6 w-6 stroke-[2]" />
-                </div>
-                <span className="text-xs font-semibold text-text">
-                  Dzikir
-                </span>
-              </Card>
-            </Link>
-          </div>
+          <LibraryMenuGrid />
         </section>
       </div>
     </div>

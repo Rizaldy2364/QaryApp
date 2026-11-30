@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { BookOpen, ChevronRight, Play, Search } from 'lucide-react'
 import { Header } from '../../components/layout/Header'
+import { LastReadBackdrop } from '../../components/ui/LastReadBackdrop'
 import { Tabs } from '../../components/ui/Tabs'
 import { SearchField } from '../../components/ui/SearchField'
 import { Card } from '../../components/ui/Card'
@@ -169,7 +170,9 @@ export default function SurahListPage() {
 
         {/* Kartu Terakhir Dibaca (Last Read) */}
         <section aria-label="Terakhir Dibaca" className="mb-5">
-          <div className="relative overflow-hidden rounded-2xl border border-primary/25 bg-gradient-to-br from-[#1F7A4D] via-[#175F3B] to-[#0D3B24] dark:from-[#164A31] dark:via-[#103825] dark:to-[#092116] p-5 text-white shadow-md">
+          <div className="relative overflow-hidden rounded-2xl border border-emerald-500/25 p-5 text-white shadow-md">
+            <LastReadBackdrop />
+
             <div className="relative z-10 flex items-center justify-between gap-4">
               <div className="min-w-0 flex-1">
                 <div className="inline-flex items-center gap-1.5 text-xs font-medium text-white/85">
@@ -201,10 +204,10 @@ export default function SurahListPage() {
                 </Link>
               </div>
 
-              {/* Ilustrasi SVG Mushaf di sisi kanan */}
+              {/* Ilustrasi SVG Mushaf di sisi kanan dengan glassmorphism */}
               <div
                 aria-hidden="true"
-                className="shrink-0 flex h-20 w-20 items-center justify-center rounded-2xl bg-white/10 border border-white/15"
+                className="shrink-0 flex h-20 w-20 items-center justify-center rounded-2xl border border-white/20 bg-white/15 backdrop-blur-md"
               >
                 <svg viewBox="0 0 64 64" className="h-14 w-14" fill="none">
                   <path

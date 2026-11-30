@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect } from 'vitest'
 import featuredData from '../../../data/featured.json'
+import { REFLECTION_THEME_BY_ID, getReflectionTheme } from '../reflectionThemes'
 
 describe('Featured Carousel Data Configuration', () => {
   it('harus memiliki daftar surah dan ayat yang valid', () => {
@@ -48,5 +49,23 @@ describe('Carousel Interleaving Logic', () => {
     }
 
     expect(interleaved).toEqual(['v1', 'd1', 'w1', 'v2', 'd2', 'v3'])
+  })
+})
+
+describe('Reflection Card Visual Themes', () => {
+  it('memetakan seluruh 13 item renungan ke tema visual yang unik', () => {
+    const allIds = [
+      ...featuredData.verses.map((v) => `verse-${v.surah}-${v.ayah}`),
+      ...featuredData.doas,
+      ...featuredData.wordsOfWisdom.map((id) => `wisdom-${id}`),
+    ]
+
+    expect(allIds).toHaveLength(13)
+    const themes = allIds.map((id) => {
+      expect(REFLECTION_THEME_BY_ID[id]).toBeDefined()
+      return getReflectionTheme(id)
+    })
+
+    expect(new Set(themes).size).toBe(13)
   })
 })
