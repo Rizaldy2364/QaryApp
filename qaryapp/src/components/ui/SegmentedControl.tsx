@@ -18,14 +18,31 @@ export function SegmentedControl<T extends string = string>({
   onChange,
   className,
 }: SegmentedControlProps<T>) {
+  const activeIndex = Math.max(
+    0,
+    options.findIndex((o) => o.value === value),
+  )
+
   return (
     <div
       role="radiogroup"
       className={cn(
-        'flex h-10 w-full items-center rounded-[10px] border border-border bg-surface p-1',
+        'relative flex h-10 w-full items-center rounded-[10px] border border-border bg-surface p-1',
         className,
       )}
     >
+      {/* Indikator pil aktif yang bergeser halus */}
+      {options.length > 0 && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-1 left-1 rounded-[8px] bg-primary-soft transition-transform duration-250 ease-out motion-reduce:transition-none"
+          style={{
+            width: `calc((100% - 8px) / ${options.length})`,
+            transform: `translateX(${activeIndex * 100}%)`,
+          }}
+        />
+      )}
+
       {options.map((option) => {
         const isSelected = option.value === value
         return (
@@ -36,9 +53,9 @@ export function SegmentedControl<T extends string = string>({
             aria-checked={isSelected}
             onClick={() => onChange(option.value)}
             className={cn(
-              'flex flex-1 h-full items-center justify-center rounded-[8px] text-xs transition-colors duration-150 motion-reduce:transition-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary',
+              'relative z-10 flex flex-1 h-full items-center justify-center rounded-[8px] text-xs transition-colors duration-200 motion-reduce:transition-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary',
               isSelected
-                ? 'bg-primary-soft text-primary-ink font-medium'
+                ? 'text-primary-ink font-medium'
                 : 'text-text-muted hover:text-text',
             )}
           >

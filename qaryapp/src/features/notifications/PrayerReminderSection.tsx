@@ -16,12 +16,14 @@ interface PrayerReminderSectionProps {
   id?: string
   className?: string
   headingClassName?: string
+  hideHeading?: boolean
 }
 
 export function PrayerReminderSection({
   id = 'pengingat',
-  className = 'space-y-3',
+  className = '',
   headingClassName = 'text-sm font-semibold text-text uppercase tracking-wider',
+  hideHeading = false,
 }: PrayerReminderSectionProps) {
   const { settings, updateSettings } = useSettings()
 
@@ -146,12 +148,16 @@ export function PrayerReminderSection({
   }
 
   const soundEnabled = settings.reminders.soundEnabled ?? true
+  const showAdzanTest =
+    settings.reminders.mode === 'notification-adzan' && soundEnabled
 
   return (
     <section id={id} aria-label="Pengingat Sholat" className={className}>
-      <div className="flex items-center justify-between">
-        <h2 className={headingClassName}>Pengingat Sholat</h2>
-      </div>
+      {!hideHeading && (
+        <div className="mb-3 flex items-center justify-between">
+          <h2 className={headingClassName}>Pengingat Sholat</h2>
+        </div>
+      )}
 
       <Card className="p-4 space-y-3">
         <div className="flex items-center justify-between gap-3">
@@ -213,13 +219,14 @@ export function PrayerReminderSection({
         )}
       </Card>
 
-      {/* Detail notifikasi yang muncul halus saat Pengingat Waktu Sholat aktif */}
+      {/* Detail notifikasi dengan animasi buka-tutup yang halus */}
       <div
         aria-hidden={!settings.reminders.enabled}
-        className={`grid transition-[grid-template-rows,opacity,transform] duration-300 ease-out motion-reduce:transition-none ${
+        data-testid={`${id}-detail`}
+        className={`grid transition-[grid-template-rows,opacity,transform,margin] duration-300 ease-out motion-reduce:transition-none ${
           settings.reminders.enabled
-            ? 'grid-rows-[1fr] opacity-100 translate-y-0'
-            : 'grid-rows-[0fr] opacity-0 -translate-y-2 pointer-events-none'
+            ? 'mt-3 grid-rows-[1fr] opacity-100 translate-y-0'
+            : 'mt-0 grid-rows-[0fr] opacity-0 -translate-y-2 pointer-events-none invisible'
         }`}
       >
         <div className="overflow-hidden">
@@ -253,23 +260,33 @@ export function PrayerReminderSection({
                 value={settings.reminders.mode}
                 onChange={handleModeChange}
               />
-              {settings.reminders.mode === 'notification-adzan' && soundEnabled && (
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                  <p className="text-xs text-text-muted">
-                    {adzanAvailable
-                      ? 'Menggunakan audio adzan (/audio/adzan.mp3). Ketuk ikon speaker pada tiap waktu sholat untuk memilih.'
-                      : 'Menggunakan nada pengingat adzan bawaan. Ketuk ikon speaker pada tiap waktu sholat untuk memilih.'}
-                  </p>
-                  <Button
-                    variant="outline"
-                    tabIndex={settings.reminders.enabled ? 0 : -1}
-                    onClick={() => void handleToggleTestAdzan()}
-                    className="h-9 px-3 text-xs"
-                  >
-                    {isTestingAdzan ? 'Hentikan suara' : 'Uji suara adzan'}
-                  </Button>
+              <div
+                aria-hidden={!showAdzanTest}
+                data-testid={`${id}-adzan-test`}
+                className={`grid transition-[grid-template-rows,opacity,transform,margin] duration-300 ease-out motion-reduce:transition-none ${
+                  showAdzanTest
+                    ? 'mt-2.5 grid-rows-[1fr] opacity-100 translate-y-0'
+                    : 'mt-0 grid-rows-[0fr] opacity-0 -translate-y-1.5 pointer-events-none invisible'
+                }`}
+              >
+                <div className="overflow-hidden">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                    <p className="text-xs text-text-muted">
+                      {adzanAvailable
+                        ? 'Menggunakan audio adzan (/audio/adzan.mp3). Ketuk ikon speaker pada tiap waktu sholat untuk memilih.'
+                        : 'Menggunakan nada pengingat adzan bawaan. Ketuk ikon speaker pada tiap waktu sholat untuk memilih.'}
+                    </p>
+                    <Button
+                      variant="outline"
+                      tabIndex={settings.reminders.enabled && showAdzanTest ? 0 : -1}
+                      onClick={() => void handleToggleTestAdzan()}
+                      className="h-9 px-3 text-xs"
+                    >
+                      {isTestingAdzan ? 'Hentikan suara' : 'Uji suara adzan'}
+                    </Button>
+                  </div>
                 </div>
-              )}
+              </div>
               {adzanTestError && (
                 <p role="alert" className="text-xs text-danger">
                   {adzanTestError}

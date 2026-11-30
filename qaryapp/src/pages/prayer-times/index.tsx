@@ -411,7 +411,7 @@ export function PrayerTimesPage() {
         {/* Seksi Pengingat Sholat */}
         <PrayerReminderSection
           id="pengingat"
-          className="mt-8 scroll-mt-6 space-y-3"
+          className="mt-8 scroll-mt-6"
           headingClassName="text-sm font-semibold text-text uppercase tracking-wider"
         />
       </div>

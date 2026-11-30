@@ -251,6 +251,10 @@ export function migrateAppSettings(parsed: Partial<AppSettings> | null | undefin
       typeof parsed.showTajwid === 'boolean'
         ? parsed.showTajwid
         : DEFAULT_APP_SETTINGS.showTajwid,
+    generalNotifications:
+      typeof parsed.generalNotifications === 'boolean'
+        ? parsed.generalNotifications
+        : DEFAULT_APP_SETTINGS.generalNotifications,
     location: parsed.location ?? DEFAULT_APP_SETTINGS.location,
     reminders: {
       enabled:
