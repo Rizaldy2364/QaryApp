@@ -229,10 +229,16 @@ export function migrateAppSettings(parsed: Partial<AppSettings> | null | undefin
     rawReminders?.mode === 'notification-adzan' ? 'notification-adzan' : 'notification'
   const rawAdzan = rawReminders?.adzanPrayers
 
+  const calendarSystem =
+    parsed.calendarSystem === 'hijri' || parsed.calendarSystem === 'chinese'
+      ? parsed.calendarSystem
+      : DEFAULT_APP_SETTINGS.calendarSystem
+
   return {
     theme: parsed.theme ?? DEFAULT_APP_SETTINGS.theme,
     mapTheme: parsed.mapTheme ?? DEFAULT_APP_SETTINGS.mapTheme,
     arabSize: parsed.arabSize ?? DEFAULT_APP_SETTINGS.arabSize,
+    calendarSystem,
     showTranslation:
       typeof parsed.showTranslation === 'boolean'
         ? parsed.showTranslation
@@ -251,6 +257,10 @@ export function migrateAppSettings(parsed: Partial<AppSettings> | null | undefin
         typeof rawReminders?.enabled === 'boolean'
           ? rawReminders.enabled
           : DEFAULT_REMINDER_SETTINGS.enabled,
+      soundEnabled:
+        typeof rawReminders?.soundEnabled === 'boolean'
+          ? rawReminders.soundEnabled
+          : DEFAULT_REMINDER_SETTINGS.soundEnabled,
       mode,
       adzanPrayers: {
         subuh: typeof rawAdzan?.subuh === 'boolean' ? rawAdzan.subuh : DEFAULT_ADZAN_PRAYERS.subuh,
@@ -664,6 +674,14 @@ export async function setSyncMeta<T>(key: string, value: T): Promise<void> {
 // CATATAN SHOLAT (IndexedDB / Fallback)
 // ==========================================
 
+function notifyPrayerLogsUpdated(date: string): void {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(
+      new CustomEvent('qaryapp:prayer-logs-updated', { detail: { date } }),
+    )
+  }
+}
+
 export async function markPrayer(
   date: string,
   prayer: PrayerName,
@@ -687,6 +705,7 @@ export async function markPrayer(
       markedAt: markedAt ?? new Date().toISOString(),
     })
   }
+  notifyPrayerLogsUpdated(date)
 }
 
 export async function unmarkPrayer(
@@ -701,6 +720,7 @@ export async function unmarkPrayer(
     logDevWarning('membatalkan tanda sholat', error)
     memoryStorage.delete(`prayer_log:${date}:${prayer}`)
   }
+  notifyPrayerLogsUpdated(date)
 }
 
 export async function getPrayerLogs(date: string): Promise<PrayerLogEntry[]> {
@@ -715,6 +735,48 @@ export async function getPrayerLogs(date: string): Promise<PrayerLogEntry[]> {
     }
     return logs
   }
+}
+
+/**
+ * Mengambil seluruh catatan sholat dalam 1 bulan kalender (month: 1..12),
+ * dikelompokkan berdasarkan tanggal YYYY-MM-DD.
+ */
+export async function getPrayerLogsByMonth(
+  year: number,
+  month: number,
+): Promise<Record<string, PrayerName[]>> {
+  const monthPrefix = `${year}-${String(month).padStart(2, '0')}`
+  const startDate = `${monthPrefix}-01`
+  const daysInMonth = new Date(year, month, 0).getDate()
+  const endDate = `${monthPrefix}-${String(daysInMonth).padStart(2, '0')}`
+
+  let entries: PrayerLogEntry[] = []
+  try {
+    const db = await getDatabase()
+    entries = await db.getAllFromIndex(
+      'prayer_logs',
+      'by-date',
+      IDBKeyRange.bound(startDate, endDate),
+    )
+  } catch (error) {
+    logDevWarning('mengambil riwayat sholat bulanan', error)
+    for (const [k, v] of memoryStorage.entries()) {
+      if (k.startsWith(`prayer_log:${monthPrefix}-`)) {
+        entries.push(v as PrayerLogEntry)
+      }
+    }
+  }
+
+  const grouped: Record<string, PrayerName[]> = {}
+  for (const entry of entries) {
+    if (!grouped[entry.date]) {
+      grouped[entry.date] = []
+    }
+    if (!grouped[entry.date].includes(entry.prayer)) {
+      grouped[entry.date].push(entry.prayer)
+    }
+  }
+  return grouped
 }
 
 // ==========================================

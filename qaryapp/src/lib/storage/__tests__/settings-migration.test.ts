@@ -14,8 +14,10 @@ describe('migrateAppSettings', () => {
     const migrated = migrateAppSettings(legacy)
     expect(migrated.theme).toBe('dark')
     expect(migrated.arabSize).toBe('large')
+    expect(migrated.calendarSystem).toBe('gregorian')
     expect(migrated.reminders).toEqual({
       enabled: false,
+      soundEnabled: true,
       mode: 'notification',
       adzanPrayers: {
         subuh: true,
@@ -31,6 +33,7 @@ describe('migrateAppSettings', () => {
     const migrated = migrateAppSettings({
       reminders: {
         enabled: true,
+        soundEnabled: false,
         mode: 'notification-adzan',
         adzanPrayers: {
           subuh: true,
@@ -43,6 +46,7 @@ describe('migrateAppSettings', () => {
     })
     expect(migrated.reminders).toEqual({
       enabled: true,
+      soundEnabled: false,
       mode: 'notification-adzan',
       adzanPrayers: {
         subuh: true,

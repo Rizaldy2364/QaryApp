@@ -30,6 +30,7 @@ const CountryPage = lazy(() => import('../pages/country'))
 const PrayerTimesPage = lazy(() => import('../pages/prayer-times'))
 const NotificationsPage = lazy(() => import('../pages/notifications'))
 const DataSourcesPage = lazy(() => import('../pages/data-sources'))
+const SettingsPage = lazy(() => import('../pages/settings'))
 const LoginPage = lazy(() => import('../pages/login'))
 const RegisterPage = lazy(() => import('../pages/register'))
 
@@ -70,6 +71,7 @@ export function AppRouter() {
             <Route path="/lokasi/negara" element={<CountryPage />} />
             <Route path="/jadwal-sholat" element={<PrayerTimesPage />} />
             <Route path="/notifikasi" element={<NotificationsPage />} />
+            <Route path="/pengaturan" element={<SettingsPage />} />
             <Route path="/profil/sumber-data" element={<DataSourcesPage />} />
             <Route path="/masuk" element={<LoginPage />} />
             <Route path="/daftar" element={<RegisterPage />} />

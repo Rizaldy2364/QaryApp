@@ -2,6 +2,8 @@ export type ThemeMode = 'light' | 'dark' | 'system'
 
 export type ArabSize = 'small' | 'medium' | 'large'
 
+export type CalendarSystem = 'gregorian' | 'hijri' | 'chinese'
+
 export interface UserLocation {
   country: string
   city: string
@@ -18,6 +20,7 @@ export type AdzanPrayerMap = Record<PrayerName, boolean>
 
 export interface ReminderSettings {
   enabled: boolean
+  soundEnabled: boolean
   mode: ReminderMode
   adzanPrayers: AdzanPrayerMap
 }
@@ -26,6 +29,7 @@ export interface AppSettings {
   theme: ThemeMode
   mapTheme: ThemeMode
   arabSize: ArabSize
+  calendarSystem: CalendarSystem
   showTranslation: boolean
   showTransliteration: boolean
   showTajwid: boolean
@@ -43,6 +47,7 @@ export const DEFAULT_ADZAN_PRAYERS: AdzanPrayerMap = {
 
 export const DEFAULT_REMINDER_SETTINGS: ReminderSettings = {
   enabled: false,
+  soundEnabled: true,
   mode: 'notification',
   adzanPrayers: DEFAULT_ADZAN_PRAYERS,
 }
@@ -51,6 +56,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   theme: 'system',
   mapTheme: 'system',
   arabSize: 'medium',
+  calendarSystem: 'gregorian',
   showTranslation: true,
   showTransliteration: false,
   showTajwid: false,

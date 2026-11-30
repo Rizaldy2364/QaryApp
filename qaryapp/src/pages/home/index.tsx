@@ -37,6 +37,7 @@ import { getPrayerTheme } from '../../features/prayer-times/lib/prayer-theme'
 import { PrayerSkyBackdrop } from '../../features/prayer-times/components/PrayerSkyBackdrop'
 import { PrayerCountdown } from './PrayerCountdown'
 import { usePageTitle } from '../../lib/usePageTitle'
+import { formatHeaderDate } from '../../lib/calendar-format'
 import { Card } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
 import { LibraryMenuGrid } from '../../components/ui/LibraryMenuGrid'
@@ -135,16 +136,11 @@ export default function HomePage() {
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
   }, [todayData])
 
-  // Tanggal Masehi
+  // Tanggal header (Masehi / Hijriah / Cina sesuai pengaturan)
   const gregorianStr = useMemo(() => {
     const dateObj = todayDateStr ? new Date(`${todayDateStr}T12:00:00`) : new Date()
-    return new Intl.DateTimeFormat('id-ID', {
-      weekday: 'long',
-      day: 'numeric',
-      month: 'long',
-      year: 'numeric',
-    }).format(dateObj)
-  }, [todayDateStr])
+    return formatHeaderDate(dateObj, settings.calendarSystem)
+  }, [todayDateStr, settings.calendarSystem])
 
   // Status sholat yang telah dicatat hari ini
   const [markedPrayers, setMarkedPrayers] = useState<Set<PrayerName>>(() => new Set())
