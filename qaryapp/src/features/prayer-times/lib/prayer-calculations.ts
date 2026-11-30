@@ -284,6 +284,19 @@ export function formatGraceCountdown(graceEndsAt: Date, currentTime: Date = new 
 }
 
 /**
+ * Menentukan waktu sholat yang sedang berlangsung untuk tema background langit:
+ * - Masuk Subuh s/d sebelum Dzuhur -> 'subuh'
+ * - Masuk Dzuhur s/d sebelum Ashar -> 'dzuhur'
+ * - Masuk Ashar s/d sebelum Maghrib -> 'ashar'
+ * - Masuk Maghrib s/d sebelum Isya -> 'maghrib'
+ * - Masuk Isya s/d sebelum Subuh (termasuk lewat tengah malam) -> 'isya'
+ */
+export function resolveCurrentSkyPrayer(nextPrayer: NextPrayerInfo | null): PrayerName {
+  if (!nextPrayer) return 'subuh'
+  return nextPrayer.previousPrayerName ?? nextPrayer.name
+}
+
+/**
  * Menentukan waktu sholat yang aktif ditampilkan:
  * - Selama 0..15 menit setelah masuk waktu sholat (`PRAYER_GRACE_MINUTES`), tetap bertahan
  *   pada waktu sholat yang baru masuk (fase Adzan, Iqomah & Sholat).

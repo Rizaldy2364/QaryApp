@@ -6,6 +6,7 @@ import type { PrayerTheme } from '../lib/prayer-theme'
 
 interface PrayerHeroCardProps {
   theme: PrayerTheme
+  skyTheme?: PrayerTheme
   cityName: string
   formattedDate: string
   prayerTime: string
@@ -18,6 +19,7 @@ interface PrayerHeroCardProps {
 
 export function PrayerHeroCard({
   theme,
+  skyTheme,
   cityName,
   formattedDate,
   prayerTime,
@@ -34,7 +36,7 @@ export function PrayerHeroCard({
       aria-label={`Jadwal sholat terdekat ${theme.label}`}
       className="relative overflow-hidden rounded-2xl border border-white/15 p-4 sm:p-5 text-white shadow-md"
     >
-      <PrayerSkyBackdrop theme={theme} variant="card" />
+      <PrayerSkyBackdrop theme={skyTheme ?? theme} variant="card" />
 
       {/* Konten Hero Card */}
       <div className="relative z-10 flex flex-col justify-between gap-4">

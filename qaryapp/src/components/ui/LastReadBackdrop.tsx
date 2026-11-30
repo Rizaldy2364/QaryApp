@@ -13,11 +13,11 @@ export function LastReadBackdrop() {
         src="/images/last-read-bg.jpg"
         alt=""
         loading="lazy"
-        className="h-full w-full object-cover opacity-55"
+        className="h-full w-full object-cover opacity-75"
       />
 
-      {/* Overlay gradien hijau emerald transparan */}
-      <div className="absolute inset-0 bg-gradient-to-br from-emerald-950/90 via-emerald-900/75 to-emerald-950/85" />
+      {/* Overlay gradien hijau emerald kiri-ke-kanan */}
+      <div className="absolute inset-0 bg-gradient-to-r from-emerald-950/95 via-emerald-950/75 to-emerald-950/30" />
 
       {/* Pendaran aksen emas tipis di sisi kanan */}
       <div className="absolute -right-8 -top-8 h-36 w-36 rounded-full bg-amber-400/15 blur-2xl" />

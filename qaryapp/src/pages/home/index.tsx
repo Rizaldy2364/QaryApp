@@ -30,6 +30,7 @@ import {
   getNextPrayerLabelAfter,
   parseTimeInZone,
   resolveActivePrayerDisplay,
+  resolveCurrentSkyPrayer,
 } from '../../features/prayer-times/lib/prayer-calculations'
 import { useGraceCountdown } from '../../features/prayer-times/lib/useGraceCountdown'
 import { getPrayerTheme } from '../../features/prayer-times/lib/prayer-theme'
@@ -108,6 +109,10 @@ export default function HomePage() {
   const activeTheme = useMemo(
     () => getPrayerTheme(activeDisplay.prayerName),
     [activeDisplay.prayerName],
+  )
+  const skyTheme = useMemo(
+    () => getPrayerTheme(resolveCurrentSkyPrayer(nextPrayer)),
+    [nextPrayer],
   )
 
   const { requestLocation, status: geoStatus } = useGeolocation()
@@ -312,8 +317,8 @@ export default function HomePage() {
           BAGIAN ATAS: HEADER DINAMIS JADWAL SHOLAT (MODE AUTO)
           ======================================================== */}
       <section className="relative overflow-hidden text-white pt-6 pb-16 shadow-none">
-        {/* Layer Langit Dinamis & Benda Langit (Sinkron dengan Jadwal Sholat) */}
-        <PrayerSkyBackdrop theme={activeTheme} variant="home" />
+        {/* Layer Langit Dinamis & Benda Langit (Mengikuti Waktu Sholat Saat Ini) */}
+        <PrayerSkyBackdrop theme={skyTheme} variant="home" />
 
         {/* Baris Atas: Tanggal Masehi dan Lonceng Notifikasi */}
         <div className="relative z-10 flex items-center justify-between text-xs px-5">
@@ -466,13 +471,13 @@ export default function HomePage() {
                 handleToggleTargetPrayer()
               }
             }}
-            className="flex items-center justify-between rounded-4xl bg-[#0B2E20]/80 backdrop-blur-md p-4 border border-white/25 shadow-lg transition-all hover:bg-[#0B2E20]/90 active:scale-[0.99] cursor-pointer select-none text-white"
+            className="flex items-center justify-between rounded-4xl border border-black/5 dark:border-white/10 bg-white dark:bg-surface p-4 shadow-md transition-all hover:bg-surface-elevated active:scale-[0.99] cursor-pointer select-none"
           >
             <div>
-              <h2 className="text-sm font-semibold text-white">
+              <h2 className="text-sm font-semibold text-[#0F4C36] dark:text-emerald-300">
                 Sudah sholat {targetPrayerLabel}?
               </h2>
-              <p className="text-xs text-[#F7F5EC]/85 mt-0.5">
+              <p className="text-xs text-text-muted mt-0.5">
                 {markedPrayers.size}/5 sholat telah tercatat hari ini
               </p>
             </div>
@@ -481,7 +486,7 @@ export default function HomePage() {
               className={`flex h-8 w-8 items-center justify-center rounded-full border-2 transition-all ${
                 isTargetPrayerMarked
                   ? 'border-[#E0B863] bg-[#E0B863] text-[#0B2E20]'
-                  : 'border-white/60 bg-transparent text-transparent hover:border-white'
+                  : 'border-[#E0B863]/60 bg-transparent text-transparent hover:border-[#E0B863]'
               }`}
             >
               <Check className="h-4 w-4 stroke-[3]" />
