@@ -18,7 +18,8 @@ function getFallbackRoute(pathname: string): string {
   }
   if (pathname.startsWith('/doa/')) return '/doa'
   if (pathname.startsWith('/hadits/')) return '/hadits'
-  if (pathname === '/profil/sumber-data') return '/profil'
+  if (pathname === '/pengaturan') return '/profil'
+  if (pathname === '/profil/sumber-data') return '/pengaturan'
   if (pathname === '/masuk' || pathname === '/daftar') return '/profil'
   if (pathname === '/lokasi/negara') return '/lokasi'
   if (

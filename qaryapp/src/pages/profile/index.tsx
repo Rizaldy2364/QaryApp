@@ -1,30 +1,23 @@
-import { useState, useEffect, useRef, type ChangeEvent } from 'react'
+import { useState, useEffect, useRef, useCallback, useMemo, type ChangeEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
 import {
   AlertTriangle,
+  Bookmark,
   Camera,
-  ChevronRight,
+  CheckCircle2,
   Cloud,
   CloudOff,
-  FileText,
-  HelpCircle,
-  LogOut,
-  MapPin,
+  Moon,
   RefreshCw,
-  Share2,
+  Settings,
+  Sun,
+  Trash2,
   User,
 } from 'lucide-react'
 import { Header } from '../../components/layout/Header'
 import { Card } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
 import { Badge } from '../../components/ui/Badge'
-import { SegmentedControl } from '../../components/ui/SegmentedControl'
-import { Switch } from '../../components/ui/Switch'
-import { TextField } from '../../components/ui/TextField'
-import { TajwidLegendModal } from '../../features/quran/TajwidLegendModal'
-import { useSettings } from '../../features/settings/useSettings'
-import { useTheme } from '../../app/theme-context'
-import { getSurahDetail } from '../../features/quran/api'
 import { useAuth } from '../../features/auth/useAuth'
 import {
   getAvatarInitials,
@@ -34,51 +27,139 @@ import {
   saveProfileAvatar,
 } from '../../features/auth/avatar'
 import { useSync } from '../../features/sync/useSync'
-import { ApiError } from '../../lib/api-client'
+import { useSettings } from '../../features/settings/useSettings'
+import { usePrayerTimes } from '../../features/prayer-times/usePrayerTimes'
 import {
-  clearLocalBookmarksAndFavorites,
-  clearSyncState,
+  FIVE_PRAYERS,
+  parseTimeInZone,
+} from '../../features/prayer-times/lib/prayer-calculations'
+import { getDzikirList } from '../../features/dzikir/api'
+import {
+  getAyahBookmarks,
+  getDoaFavorites,
+  getDzikirProgress,
+  getPrayerLogsByMonth,
   isRestrictedStorage,
+  markPrayer,
+  unmarkPrayer,
 } from '../../lib/storage'
 import { usePageTitle } from '../../lib/usePageTitle'
-import type { ArabSize, ThemeMode } from '../../types'
+import { PrayerHistoryCalendar } from './PrayerHistoryCalendar'
+import type { PrayerName } from '../../types'
 
-const themeOptions = [
-  { value: 'light', label: 'Terang' },
-  { value: 'dark', label: 'Gelap' },
-  { value: 'system', label: 'Ikut sistem' },
-]
-
-const arabSizeOptions = [
-  { value: 'small', label: 'Kecil' },
-  { value: 'medium', label: 'Sedang' },
-  { value: 'large', label: 'Besar' },
-]
+function getLocalTodayDateStr(): string {
+  const now = new Date()
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+}
 
 export function ProfilePage() {
   usePageTitle('Profil')
   const navigate = useNavigate()
-  const { settings, updateSettings } = useSettings()
-  const { theme, setTheme } = useTheme()
-  const {
-    user,
-    isAuthenticated,
-    logout,
-    deleteAccount,
-    isLoggingOut,
-    isDeletingAccount,
-  } = useAuth()
+  const { user, isAuthenticated } = useAuth()
   const { status: syncStatus, syncNow } = useSync()
+  const { settings } = useSettings()
+  const { todayData, timezone } = usePrayerTimes(settings.location)
 
-  // Teks pratinjau Arab dari Surah Al-Fatihah ayat 1 (diambil lewat getSurahDetail cache-first)
-  const [previewArabic, setPreviewArabic] = useState<string | null>(null)
-  const [shareAnnouncement, setShareAnnouncement] = useState('')
+  const [currentTime, setCurrentTime] = useState(() => new Date())
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setCurrentTime(new Date())
+    }, 60000)
+    return () => window.clearInterval(timer)
+  }, [])
 
-  // Foto profil lokal
+  // Foto profil lokal + bottom sheet menu
   const avatarInputRef = useRef<HTMLInputElement>(null)
   const [avatarVersion, setAvatarVersion] = useState(0)
   const [avatarError, setAvatarError] = useState<string | null>(null)
+  const [isAvatarSheetOpen, setIsAvatarSheetOpen] = useState(false)
   const avatarUrl = user?.id && avatarVersion >= 0 ? getProfileAvatar(user.id) : null
+
+  const todayDateStr = getLocalTodayDateStr()
+  const [todayYear, todayMonth] = todayDateStr.split('-').map(Number)
+
+  // State kalender riwayat sholat
+  const [calendarYear, setCalendarYear] = useState(todayYear)
+  const [calendarMonth, setCalendarMonth] = useState(todayMonth)
+  const [selectedDate, setSelectedDate] = useState(todayDateStr)
+  const [logsByDate, setLogsByDate] = useState<Record<string, PrayerName[]>>({})
+
+  // Statistik mini ibadah
+  const [savedCount, setSavedCount] = useState(0)
+  const [dzikirMorningDone, setDzikirMorningDone] = useState(false)
+  const [dzikirEveningDone, setDzikirEveningDone] = useState(false)
+
+  const loadMonthLogs = useCallback(async (year: number, month: number) => {
+    const grouped = await getPrayerLogsByMonth(year, month)
+    setLogsByDate(grouped)
+  }, [])
+
+  useEffect(() => {
+    let ignore = false
+    getPrayerLogsByMonth(calendarYear, calendarMonth)
+      .then((grouped) => {
+        if (!ignore) {
+          setLogsByDate(grouped)
+        }
+      })
+      .catch(() => {
+        // Abaikan galat baca penyimpanan lokal
+      })
+
+    const handleUpdated = () => {
+      void loadMonthLogs(calendarYear, calendarMonth)
+    }
+    window.addEventListener('qaryapp:prayer-logs-updated', handleUpdated)
+    return () => {
+      ignore = true
+      window.removeEventListener('qaryapp:prayer-logs-updated', handleUpdated)
+    }
+  }, [calendarYear, calendarMonth, loadMonthLogs])
+
+  // Muat statistik tersimpan & dzikir harian
+  useEffect(() => {
+    let ignore = false
+
+    async function loadStats() {
+      try {
+        const [ayahs, doas, morningList, eveningList] = await Promise.all([
+          getAyahBookmarks(),
+          getDoaFavorites(),
+          getDzikirList('morning'),
+          getDzikirList('evening'),
+        ])
+        if (ignore) return
+        setSavedCount(ayahs.length + doas.length)
+
+        const morningProg = getDzikirProgress(todayDateStr, 'morning')
+        const eveningProg = getDzikirProgress(todayDateStr, 'evening')
+
+        setDzikirMorningDone(
+          Boolean(
+            morningProg &&
+              morningList.length > 0 &&
+              (morningProg.completedIds.length >= morningList.length ||
+                morningProg.currentIndex >= morningList.length),
+          ),
+        )
+        setDzikirEveningDone(
+          Boolean(
+            eveningProg &&
+              eveningList.length > 0 &&
+              (eveningProg.completedIds.length >= eveningList.length ||
+                eveningProg.currentIndex >= eveningList.length),
+          ),
+        )
+      } catch {
+        // Abaikan galat baca statistik
+      }
+    }
+
+    void loadStats()
+    return () => {
+      ignore = true
+    }
+  }, [todayDateStr])
 
   const handleAvatarFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
@@ -106,122 +187,79 @@ export function ProfilePage() {
     removeProfileAvatar(user.id)
     setAvatarVersion((v) => v + 1)
     setAvatarError(null)
+    setIsAvatarSheetOpen(false)
   }
 
-  // Dialog Keluar
-  const [isLogoutDialogOpen, setIsLogoutDialogOpen] = useState(false)
-  const [clearLocalOnLogout, setClearLocalOnLogout] = useState(false)
-  const [logoutError, setLogoutError] = useState<string | null>(null)
+  const disabledTodayPrayers = useMemo(() => {
+    const disabled = new Set<PrayerName>()
+    if (!todayData) return disabled
 
-  // Dialog Hapus Akun
-  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false)
-  const [deletePassword, setDeletePassword] = useState('')
-  const [deleteError, setDeleteError] = useState<string | null>(null)
-  const [isTajwidHelpOpen, setIsTajwidHelpOpen] = useState(false)
+    const nowMs = currentTime.getTime()
+    const g = todayData.date.gregorian
+    const year = Number(g.year)
+    const month = Number(g.month.number)
+    const day = Number(g.day)
 
-  useEffect(() => {
-    let ignore = false
-    getSurahDetail(1)
-      .then((res) => {
-        if (!ignore && res.surah.ayahs && res.surah.ayahs.length > 0) {
-          setPreviewArabic(res.surah.ayahs[0].arabicText)
-        }
-      })
-      .catch(() => {
-        if (!ignore) setPreviewArabic(null)
-      })
-    return () => {
-      ignore = true
-    }
-  }, [])
-
-  const handleThemeChange = (newTheme: string) => {
-    const mode = newTheme as ThemeMode
-    setTheme(mode)
-    updateSettings({ theme: mode })
-  }
-
-  const handleArabSizeChange = (newSize: string) => {
-    updateSettings({ arabSize: newSize as ArabSize })
-  }
-
-  const handleShareApp = async () => {
-    const url = window.location.origin
-    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
-      try {
-        await navigator.share({
-          title: 'QaryApp',
-          text: 'Aplikasi Al-Qur\'an, Jadwal Sholat, Doa Harian, dan Dzikir tanpa iklan.',
-          url,
-        })
-        return
-      } catch {
-        // Jika pengguna membatalkan share sheet atau gagal, abaikan / fallback ke salin tautan
+    for (const { key, name } of FIVE_PRAYERS) {
+      const prayerDate = parseTimeInZone(
+        year,
+        month,
+        day,
+        todayData.timings[key],
+        timezone,
+      )
+      if (nowMs < prayerDate.getTime()) {
+        disabled.add(name)
       }
     }
+    return disabled
+  }, [todayData, timezone, currentTime])
 
-    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-      try {
-        await navigator.clipboard.writeText(url)
-        setShareAnnouncement('Tautan disalin')
-        window.setTimeout(() => setShareAnnouncement(''), 3000)
-      } catch {
-        setShareAnnouncement('Gagal menyalin tautan')
-      }
-    }
-  }
+  const handleTogglePrayer = async (dateStr: string, prayer: PrayerName) => {
+    if (dateStr > todayDateStr) return
+    if (dateStr === todayDateStr && disabledTodayPrayers.has(prayer)) return
 
-  const handleConfirmLogout = async () => {
-    setLogoutError(null)
+    const current = logsByDate[dateStr] ?? []
+    const isMarked = current.includes(prayer)
+    const nextList = isMarked
+      ? current.filter((p) => p !== prayer)
+      : [...current, prayer]
+
+    setLogsByDate((prev) => ({
+      ...prev,
+      [dateStr]: nextList,
+    }))
+
     try {
-      await logout()
-      await clearSyncState()
-      if (clearLocalOnLogout) {
-        await clearLocalBookmarksAndFavorites()
-      }
-      setIsLogoutDialogOpen(false)
-      setClearLocalOnLogout(false)
-    } catch (err) {
-      if (err instanceof ApiError) {
-        setLogoutError(err.message)
+      if (isMarked) {
+        await unmarkPrayer(dateStr, prayer)
       } else {
-        setLogoutError('Gagal keluar dari akun, silakan coba lagi')
+        await markPrayer(dateStr, prayer)
       }
+    } catch {
+      // Rollback jika gagal
+      setLogsByDate((prev) => ({
+        ...prev,
+        [dateStr]: current,
+      }))
     }
   }
 
-  const handleConfirmDeleteAccount = async () => {
-    setDeleteError(null)
-    if (!deletePassword) {
-      setDeleteError('Kata sandi wajib diisi untuk menghapus akun')
-      return
-    }
-    try {
-      await deleteAccount(deletePassword)
-      await clearSyncState()
-      setIsDeleteDialogOpen(false)
-      setDeletePassword('')
-    } catch (err) {
-      if (err instanceof ApiError) {
-        setDeleteError(err.message)
-      } else {
-        setDeleteError('Gagal menghapus akun, silakan coba lagi')
-      }
+  const handleChangeMonth = (nextYear: number, nextMonth: number) => {
+    setCalendarYear(nextYear)
+    setCalendarMonth(nextMonth)
+    if (nextYear === todayYear && nextMonth === todayMonth) {
+      setSelectedDate(todayDateStr)
+    } else {
+      setSelectedDate(
+        `${nextYear}-${String(nextMonth).padStart(2, '0')}-01`,
+      )
     }
   }
 
-  // Kelas gaya ukuran teks Arab untuk pratinjau
-  const previewSizeClass = {
-    small: 'text-xl leading-[2.0]',
-    medium: 'text-2xl leading-[2.0]',
-    large: 'text-3xl leading-[2.0]',
-  }[settings.arabSize]
-
-  const locationDisplay = settings.location
-    ? `${settings.location.city}, ${settings.location.country}`
-    : 'Belum diatur'
-
-  const appVersion = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.0.0'
+  const todayPrayerCount = (logsByDate[todayDateStr] ?? []).length
+  const dzikirDoneCount =
+    (dzikirMorningDone ? 1 : 0) + (dzikirEveningDone ? 1 : 0)
 
   const renderSyncStatus = () => {
     if (syncStatus === 'syncing') {
@@ -279,15 +317,21 @@ export function ProfilePage() {
 
   return (
     <div className="pb-24 lg:pb-8">
-      <Header title="Profil" />
+      <Header
+        title="Profil"
+        rightAction={
+          <Link
+            to="/pengaturan"
+            aria-label="Buka pengaturan"
+            className="flex h-10 w-10 items-center justify-center rounded-full border border-border/80 bg-surface text-text shadow-2xs transition-all hover:bg-surface-elevated active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          >
+            <Settings className="h-5 w-5" />
+          </Link>
+        }
+      />
 
-      {/* Live region untuk pengumuman salin tautan */}
-      <div className="sr-only" role="status" aria-live="polite">
-        {shareAnnouncement}
-      </div>
-
-      <div className="mx-auto max-w-[720px] px-4 pt-4 space-y-6">
-        {/* KARTU AKUN */}
+      <div className="mx-auto max-w-[720px] px-4 pt-4 space-y-4">
+        {/* KARTU IDENTITAS PROFIL */}
         {isAuthenticated && user ? (
           <Card className="p-5">
             <div className="flex items-center gap-4">
@@ -301,8 +345,8 @@ export function ProfilePage() {
               />
               <button
                 type="button"
-                onClick={() => avatarInputRef.current?.click()}
-                aria-label="Ganti foto profil"
+                onClick={() => setIsAvatarSheetOpen(true)}
+                aria-label="Kelola foto profil"
                 className="relative flex h-14 w-14 min-h-[56px] min-w-[56px] shrink-0 items-center justify-center rounded-full bg-primary text-primary-fg text-lg font-semibold cursor-pointer hover:opacity-95 active:scale-95 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
               >
                 {avatarUrl ? (
@@ -327,24 +371,6 @@ export function ProfilePage() {
                 </h2>
                 <p className="text-xs text-text-muted truncate">{user.email}</p>
                 {renderSyncStatus()}
-                <div className="mt-2 flex items-center gap-3 text-xs">
-                  <button
-                    type="button"
-                    onClick={() => avatarInputRef.current?.click()}
-                    className="font-medium text-primary-ink hover:underline cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded"
-                  >
-                    Ganti foto
-                  </button>
-                  {avatarUrl && (
-                    <button
-                      type="button"
-                      onClick={handleRemoveAvatar}
-                      className="font-medium text-text-muted hover:text-danger hover:underline cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded"
-                    >
-                      Hapus foto
-                    </button>
-                  )}
-                </div>
               </div>
             </div>
             {avatarError && (
@@ -395,288 +421,161 @@ export function ProfilePage() {
           </Card>
         )}
 
-        {/* SEKSI PENGATURAN */}
-        <section aria-label="Pengaturan Aplikasi">
-          <h2 className="mb-3 text-[13px] leading-5 font-semibold text-text uppercase tracking-wider">
-            Pengaturan
-          </h2>
-
-          <Card className="divide-y divide-border p-0 overflow-hidden">
-            {/* 1. Pengaturan Tema */}
-            <div className="p-4 space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-sm font-medium text-text">Tema</span>
-              </div>
-              <SegmentedControl
-                options={themeOptions}
-                value={theme}
-                onChange={handleThemeChange}
-              />
-            </div>
-
-            {/* 2. Pengaturan Ukuran Teks Arab */}
-            <div className="p-4 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-sm font-medium text-text">Ukuran teks Arab</span>
-              </div>
-              <SegmentedControl
-                options={arabSizeOptions}
-                value={settings.arabSize}
-                onChange={handleArabSizeChange}
-              />
-
-              {/* Pratinjau Teks Arab (Amiri, tinggi baris 2,0, rata tengah) */}
-              {previewArabic && (
-                <div className="mt-2 rounded-xl bg-bg p-4 border border-border text-center">
-                  <p
-                    dir="rtl"
-                    className={`font-arabic text-text transition-all duration-150 ${previewSizeClass}`}
-                  >
-                    {previewArabic}
-                  </p>
-                  <span className="mt-1 block text-[11px] text-text-muted">
-                    Pratinjau: QS. Al-Fatihah: 1
-                  </span>
-                </div>
-              )}
-            </div>
-
-            {/* 3. Pengaturan Tajwid Berwarna */}
-            <div className="flex items-center justify-between p-4 gap-3">
-              <div>
-                <div className="flex items-center gap-1.5">
-                  <span className="text-sm font-medium text-text">
-                    Tajwid berwarna
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setIsTajwidHelpOpen(true)}
-                    aria-label="Panduan warna tajwid"
-                    className="inline-flex h-6 w-6 items-center justify-center rounded-full text-text-muted hover:bg-primary-soft/50 hover:text-primary-ink transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer"
-                  >
-                    <HelpCircle className="h-4 w-4" />
-                  </button>
-                </div>
-                <span className="text-xs text-text-muted">
-                  Tandai hukum bacaan dengan warna pada teks ayat
-                </span>
-              </div>
-              <Switch
-                checked={settings.showTajwid}
-                onChange={(val) => updateSettings({ showTajwid: val })}
-                label="Aktifkan tajwid berwarna pada teks ayat"
-              />
-            </div>
-
-            {/* 4. Pengaturan Lokasi */}
+        {/* BARIS 3 STATISTIK IBADAH MINI */}
+        <section aria-label="Statistik Ibadah Hari Ini">
+          <div className="grid grid-cols-3 gap-2.5">
+            {/* 1. Sholat */}
             <Link
-              to="/lokasi"
-              className="flex min-h-[56px] items-center justify-between p-4 transition-colors hover:bg-primary-soft/20 active:bg-primary-soft/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              to="/jadwal-sholat"
+              className="group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-2xl"
             >
-              <div className="flex items-center gap-3">
-                <MapPin className="h-5 w-5 text-text-muted shrink-0" />
-                <div>
-                  <span className="block text-sm font-medium text-text">Lokasi</span>
-                  <span className="text-xs text-text-muted">{locationDisplay}</span>
+              <Card
+                interactive
+                className="flex h-full flex-col items-center justify-center p-3 text-center rounded-2xl border-border/80 bg-surface shadow-2xs"
+              >
+                <div className="mb-1 flex h-7 w-7 items-center justify-center rounded-full bg-emerald-500/12 text-emerald-600 dark:text-emerald-400">
+                  <CheckCircle2 className="h-4 w-4" />
                 </div>
-              </div>
-              <ChevronRight className="h-5 w-5 text-text-muted shrink-0" />
+                <span className="font-mono text-base font-bold text-text tabular-nums">
+                  {todayPrayerCount}/5
+                </span>
+                <span className="mt-0.5 text-[11px] font-medium text-text-muted">
+                  Sholat
+                </span>
+              </Card>
             </Link>
-          </Card>
+
+            {/* 2. Tersimpan */}
+            <Link
+              to="/tersimpan"
+              className="group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-2xl"
+            >
+              <Card
+                interactive
+                className="flex h-full flex-col items-center justify-center p-3 text-center rounded-2xl border-border/80 bg-surface shadow-2xs"
+              >
+                <div className="mb-1 flex h-7 w-7 items-center justify-center rounded-full bg-amber-500/12 text-amber-600 dark:text-amber-400">
+                  <Bookmark className="h-4 w-4" />
+                </div>
+                <span className="font-mono text-base font-bold text-text tabular-nums">
+                  {savedCount}
+                </span>
+                <span className="mt-0.5 text-[11px] font-medium text-text-muted">
+                  Tersimpan
+                </span>
+              </Card>
+            </Link>
+
+            {/* 3. Dzikir */}
+            <Link
+              to="/dzikir"
+              className="group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-2xl"
+            >
+              <Card
+                interactive
+                className="flex h-full flex-col items-center justify-center p-3 text-center rounded-2xl border-border/80 bg-surface shadow-2xs"
+              >
+                <div className="mb-1 flex items-center justify-center gap-1.5 h-7">
+                  <span
+                    title="Dzikir Pagi"
+                    className={`flex h-6 w-6 items-center justify-center rounded-full transition-colors ${
+                      dzikirMorningDone
+                        ? 'bg-amber-500/20 text-amber-500'
+                        : 'bg-surface-elevated text-text-muted/40'
+                    }`}
+                  >
+                    <Sun className="h-3.5 w-3.5" />
+                  </span>
+                  <span
+                    title="Dzikir Petang"
+                    className={`flex h-6 w-6 items-center justify-center rounded-full transition-colors ${
+                      dzikirEveningDone
+                        ? 'bg-emerald-500/20 text-emerald-500'
+                        : 'bg-surface-elevated text-text-muted/40'
+                    }`}
+                  >
+                    <Moon className="h-3.5 w-3.5" />
+                  </span>
+                </div>
+                <span className="font-mono text-base font-bold text-text tabular-nums">
+                  {dzikirDoneCount}/2
+                </span>
+                <span className="mt-0.5 text-[11px] font-medium text-text-muted">
+                  Dzikir
+                </span>
+              </Card>
+            </Link>
+          </div>
         </section>
 
-        {/* TAUTAN INFORMASI & BAGIKAN */}
-        <section aria-label="Informasi Aplikasi" className="space-y-3">
-          {isAuthenticated && (
-            <Card className="p-0 overflow-hidden">
-              <button
-                type="button"
-                onClick={() => void handleShareApp()}
-                className="flex w-full min-h-[56px] items-center justify-between p-4 text-left transition-colors hover:bg-primary-soft/20 active:bg-primary-soft/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer"
-              >
-                <div className="flex items-center gap-3">
-                  <Share2 className="h-5 w-5 text-text-muted shrink-0" />
-                  <div>
-                    <span className="block text-sm font-medium text-text">
-                      Bagikan aplikasi
-                    </span>
-                    <span className="text-xs text-text-muted">
-                      {shareAnnouncement || 'Kirim tautan web'}
-                    </span>
-                  </div>
-                </div>
-                <ChevronRight className="h-5 w-5 text-text-muted shrink-0" />
-              </button>
-            </Card>
-          )}
-
-          <Link
-            to="/profil/sumber-data"
-            className="block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-xl"
-          >
-            <Card interactive className="flex items-center justify-between p-4">
-              <div className="flex items-center gap-3">
-                <FileText className="h-5 w-5 text-text-muted shrink-0" />
-                <div>
-                  <span className="block text-sm font-medium text-text">
-                    Sumber data dan lisensi
-                  </span>
-                  <span className="text-xs text-text-muted">
-                    Atribusi penyedia data, font, dan lisensi terbuka
-                  </span>
-                </div>
-              </div>
-              <ChevronRight className="h-5 w-5 text-text-muted shrink-0" />
-            </Card>
-          </Link>
-
-          {/* Aksi Akun Saat Sudah Masuk */}
-          {isAuthenticated && (
-            <div className="pt-2 space-y-3">
-              <Button
-                variant="danger"
-                size="lg"
-                fullWidth
-                icon={<LogOut className="h-4 w-4" />}
-                onClick={() => setIsLogoutDialogOpen(true)}
-              >
-                Keluar
-              </Button>
-
-              <div className="text-center">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDeletePassword('')
-                    setDeleteError(null)
-                    setIsDeleteDialogOpen(true)
-                  }}
-                  className="min-h-[44px] px-4 text-xs font-medium text-danger hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger rounded-lg cursor-pointer"
-                >
-                  Hapus akun
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* Nomor Versi Aplikasi */}
-          <div className="pt-2 text-center">
-            <p className="text-xs text-text-muted font-mono">
-              QaryApp v{appVersion}
-            </p>
-          </div>
+        {/* KALENDER RIWAYAT SHOLAT */}
+        <section aria-label="Kalender Riwayat Sholat">
+          <PrayerHistoryCalendar
+            year={calendarYear}
+            month={calendarMonth}
+            todayDateStr={todayDateStr}
+            selectedDate={selectedDate}
+            logsByDate={logsByDate}
+            disabledPrayers={
+              selectedDate === todayDateStr ? disabledTodayPrayers : undefined
+            }
+            onSelectDate={setSelectedDate}
+            onChangeMonth={handleChangeMonth}
+            onTogglePrayer={(dateStr, prayer) => void handleTogglePrayer(dateStr, prayer)}
+          />
         </section>
       </div>
 
-      {/* DIALOG KONFIRMASI KELUAR */}
-      {isLogoutDialogOpen && (
+      {/* BOTTOM SHEET KELOLA FOTO PROFIL */}
+      {isAvatarSheetOpen && isAuthenticated && user && (
         <div
           role="dialog"
           aria-modal="true"
-          aria-labelledby="logout-dialog-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          aria-label="Kelola foto profil"
+          onClick={() => setIsAvatarSheetOpen(false)}
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/45 p-4 backdrop-blur-[1px]"
         >
-          <Card className="w-full max-w-sm p-5 shadow-xl space-y-4">
-            <h3 id="logout-dialog-title" className="text-base font-semibold text-text">
-              Keluar dari akun?
-            </h3>
-            <p className="text-xs text-text-muted leading-relaxed">
-              Sinkronisasi akan berhenti. Data Anda di server tetap aman untuk masuk kembali nanti.
+          <Card
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-3xl p-4 shadow-xl space-y-2"
+          >
+            <p className="px-2 pb-1 text-xs font-semibold uppercase tracking-wider text-text-muted">
+              Foto Profil
             </p>
-
-            <label className="flex items-start gap-2.5 text-xs text-text cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={clearLocalOnLogout}
-                onChange={(e) => setClearLocalOnLogout(e.target.checked)}
-                className="mt-0.5 h-4 w-4 rounded border-border accent-primary cursor-pointer"
-              />
-              <span>Hapus juga bookmark dan favorit dari perangkat ini</span>
-            </label>
-
-            {logoutError && (
-              <p role="alert" className="text-xs text-danger">
-                {logoutError}
-              </p>
+            <button
+              type="button"
+              onClick={() => {
+                setIsAvatarSheetOpen(false)
+                avatarInputRef.current?.click()
+              }}
+              className="flex w-full min-h-[44px] items-center gap-3 rounded-2xl px-3 py-2.5 text-sm font-medium text-text hover:bg-surface-elevated transition-colors cursor-pointer"
+            >
+              <Camera className="h-4 w-4 text-primary" />
+              <span>Ganti foto</span>
+            </button>
+            {avatarUrl && (
+              <button
+                type="button"
+                onClick={handleRemoveAvatar}
+                className="flex w-full min-h-[44px] items-center gap-3 rounded-2xl px-3 py-2.5 text-sm font-medium text-danger hover:bg-danger/10 transition-colors cursor-pointer"
+              >
+                <Trash2 className="h-4 w-4" />
+                <span>Hapus foto</span>
+              </button>
             )}
-
-            <div className="flex gap-2 pt-1">
-              <Button
-                variant="outline"
-                onClick={() => setIsLogoutDialogOpen(false)}
-                disabled={isLoggingOut}
-                className="flex-1"
-              >
-                Batal
-              </Button>
-              <Button
-                variant="danger"
-                onClick={() => void handleConfirmLogout()}
-                loading={isLoggingOut}
-                disabled={isLoggingOut}
-                className="flex-1"
-              >
-                Keluar
-              </Button>
-            </div>
+            <Button
+              variant="outline"
+              fullWidth
+              onClick={() => setIsAvatarSheetOpen(false)}
+              className="mt-1 rounded-2xl"
+            >
+              Batal
+            </Button>
           </Card>
         </div>
       )}
-
-      {/* DIALOG HAPUS AKUN */}
-      {isDeleteDialogOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="delete-account-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-        >
-          <Card className="w-full max-w-sm p-5 shadow-xl space-y-4">
-            <h3 id="delete-account-title" className="text-base font-semibold text-danger">
-              Hapus akun permanen?
-            </h3>
-            <p className="text-xs text-text-muted leading-relaxed">
-              Akun dan seluruh data tersinkron di server akan dihapus permanen. Bookmark dan
-              catatan di perangkat ini tetap ada.
-            </p>
-
-            <TextField
-              label="Masukkan kata sandi untuk konfirmasi"
-              type="password"
-              autoComplete="current-password"
-              value={deletePassword}
-              onChange={(e) => setDeletePassword(e.target.value)}
-              error={deleteError ?? undefined}
-              disabled={isDeletingAccount}
-            />
-
-            <div className="flex gap-2 pt-1">
-              <Button
-                variant="outline"
-                onClick={() => setIsDeleteDialogOpen(false)}
-                disabled={isDeletingAccount}
-                className="flex-1"
-              >
-                Batal
-              </Button>
-              <Button
-                variant="danger"
-                onClick={() => void handleConfirmDeleteAccount()}
-                loading={isDeletingAccount}
-                disabled={isDeletingAccount}
-                className="flex-1"
-              >
-                Hapus akun
-              </Button>
-            </div>
-          </Card>
-        </div>
-      )}
-      <TajwidLegendModal
-        isOpen={isTajwidHelpOpen}
-        onClose={() => setIsTajwidHelpOpen(false)}
-      />
     </div>
   )
 }
+
 export default ProfilePage

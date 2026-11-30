@@ -17,6 +17,7 @@ import {
 async function showSystemPrayerNotification(
   trigger: ScheduledPrayerTrigger,
   cityName: string,
+  silent: boolean,
   onClickNavigate: () => void,
 ): Promise<void> {
   if (typeof window === 'undefined' || !('Notification' in window)) return
@@ -33,6 +34,7 @@ async function showSystemPrayerNotification(
           body,
           icon: '/icon-192.png',
           tag: trigger.id,
+          silent,
           data: { url: '/jadwal-sholat' },
         })
         return
@@ -43,6 +45,7 @@ async function showSystemPrayerNotification(
       body,
       icon: '/icon-192.png',
       tag: trigger.id,
+      silent,
     })
     notif.onclick = () => {
       window.focus()
@@ -130,14 +133,20 @@ export function ReminderScheduler() {
 
       if (!settings.reminders.enabled) return
 
-      await showSystemPrayerNotification(trigger, cityName, () => {
+      const soundEnabled = settings.reminders.soundEnabled ?? true
+      await showSystemPrayerNotification(trigger, cityName, !soundEnabled, () => {
         navigate('/jadwal-sholat')
       })
 
       const isPrayerAdzanEnabled =
         settings.reminders.adzanPrayers?.[trigger.prayerName] ?? true
 
-      if (allowSound && settings.reminders.mode === 'notification-adzan' && isPrayerAdzanEnabled) {
+      if (
+        allowSound &&
+        soundEnabled &&
+        settings.reminders.mode === 'notification-adzan' &&
+        isPrayerAdzanEnabled
+      ) {
         await playAdzan(trigger.label)
       }
     },
@@ -148,6 +157,7 @@ export function ReminderScheduler() {
       settings.reminders.adzanPrayers,
       settings.reminders.enabled,
       settings.reminders.mode,
+      settings.reminders.soundEnabled,
     ],
   )
 
