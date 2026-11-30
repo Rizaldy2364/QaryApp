@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { Link } from 'react-router'
 import {
+  BellRing,
   ChevronRight,
   FileText,
   HelpCircle,
@@ -228,12 +229,43 @@ export function SettingsPage() {
           </Card>
         </section>
 
-        {/* PENGINGAT SHOLAT (Identik dengan Halaman Jadwal Sholat) */}
-        <PrayerReminderSection
-          id="pengingat-pengaturan"
-          className="space-y-3"
-          headingClassName="text-[13px] leading-5 font-semibold text-text uppercase tracking-wider"
-        />
+        {/* NOTIFIKASI */}
+        <section aria-label="Notifikasi" className="space-y-3">
+          <h2 className="text-[13px] leading-5 font-semibold text-text uppercase tracking-wider">
+            Notifikasi
+          </h2>
+
+          {/* Notifikasi Non-Sholat (1 Toggle Gabungan) */}
+          <Card className="p-4">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary-soft text-primary-ink">
+                  <BellRing className="h-5 w-5" />
+                </div>
+                <div className="min-w-0">
+                  <span className="block text-sm font-medium text-text">
+                    Notifikasi
+                  </span>
+                  <span className="block text-xs text-text-muted">
+                    Pengingat dzikir pagi &amp; petang, renungan harian, serta pembaruan aplikasi saat dibuka
+                  </span>
+                </div>
+              </div>
+              <Switch
+                id="settings-general-notifications-switch"
+                label="Aktifkan notifikasi umum"
+                checked={settings.generalNotifications}
+                onChange={(val) => updateSettings({ generalNotifications: val })}
+              />
+            </div>
+          </Card>
+
+          {/* Notifikasi Sholat (identik dengan halaman Jadwal Sholat) */}
+          <PrayerReminderSection
+            id="pengingat-pengaturan"
+            hideHeading
+          />
+        </section>
 
         {/* BACAAN */}
         <section aria-label="Pengaturan Bacaan">

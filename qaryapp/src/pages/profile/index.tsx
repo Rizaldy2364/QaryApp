@@ -323,9 +323,9 @@ export function ProfilePage() {
           <Link
             to="/pengaturan"
             aria-label="Buka pengaturan"
-            className="flex h-10 w-10 items-center justify-center rounded-full border border-border/80 bg-surface text-text shadow-2xs transition-all hover:bg-surface-elevated active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            className="flex h-11 w-11 items-center justify-center rounded-[10px] text-text transition-all duration-150 hover:bg-black/5 dark:hover:bg-white/10 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           >
-            <Settings className="h-5 w-5" />
+            <Settings className="h-5 w-5" strokeWidth={1.75} />
           </Link>
         }
       />

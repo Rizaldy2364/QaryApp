@@ -33,6 +33,7 @@ export interface AppSettings {
   showTranslation: boolean
   showTransliteration: boolean
   showTajwid: boolean
+  generalNotifications: boolean
   location: UserLocation | null
   reminders: ReminderSettings
 }
@@ -60,6 +61,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   showTranslation: true,
   showTransliteration: false,
   showTajwid: false,
+  generalNotifications: false,
   location: null,
   reminders: DEFAULT_REMINDER_SETTINGS,
 }
