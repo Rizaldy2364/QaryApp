@@ -10,7 +10,7 @@ interface NavItem {
 
 const NAV_ITEMS: NavItem[] = [
   { name: 'Beranda', path: '/', icon: Home, exact: true },
-  { name: 'Qur\'an & Doa', path: '/quran-doa', icon: BookOpen },
+  { name: 'Pustaka', path: '/quran-doa', icon: BookOpen },
   { name: 'Kiblat', path: '/kiblat', icon: Compass },
   { name: 'Tersimpan', path: '/tersimpan', icon: Bookmark },
   { name: 'Profil', path: '/profil', icon: User },

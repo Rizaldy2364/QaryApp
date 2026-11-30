@@ -30,7 +30,9 @@ import {
 } from '../../features/notifications/adzan'
 import {
   FIVE_PRAYERS,
+  PRAYER_GRACE_MINUTES,
   cleanPrayerTime,
+  getNextPrayerLabelAfter,
   parseTimeInZone,
   resolveActivePrayerDisplay,
 } from '../../features/prayer-times/lib/prayer-calculations'
@@ -57,6 +59,17 @@ export function PrayerTimesPage() {
   const [permissionFeedback, setPermissionFeedback] = useState<string | null>(null)
   const [previewPrayer, setPreviewPrayer] = useState<PrayerName | null>(null)
   const [simulateGracePeriod, setSimulateGracePeriod] = useState(false)
+  const [simulatedGraceEndsAt, setSimulatedGraceEndsAt] = useState<Date | null>(null)
+
+  const handleToggleSimulateGrace = () => {
+    setSimulateGracePeriod((prev) => {
+      const next = !prev
+      setSimulatedGraceEndsAt(
+        next ? new Date(Date.now() + PRAYER_GRACE_MINUTES * 60 * 1000) : null,
+      )
+      return next
+    })
+  }
 
   useEffect(() => {
     let ignore = false
@@ -274,8 +287,15 @@ export function PrayerTimesPage() {
   const activePrayerName: PrayerName =
     previewPrayer ?? activeDisplay.prayerName
   const isGracePeriod =
-    (import.meta.env.DEV && simulateGracePeriod) ||
-    (!previewPrayer && activeDisplay.isGracePeriod)
+    simulateGracePeriod || (!previewPrayer && activeDisplay.isGracePeriod)
+  const graceEndsAt = simulateGracePeriod
+    ? simulatedGraceEndsAt
+    : activeDisplay.graceEndsAt
+  const graceNextPrayerLabel = isGracePeriod
+    ? !simulateGracePeriod && !previewPrayer && nextPrayer?.label
+      ? nextPrayer.label
+      : getNextPrayerLabelAfter(activePrayerName)
+    : undefined
 
   const activeTheme = useMemo(
     () => getPrayerTheme(activePrayerName),
@@ -361,54 +381,60 @@ export function PrayerTimesPage() {
               prayerTime={heroPrayerTime}
               countdownText={heroCountdownText}
               isGracePeriod={isGracePeriod}
+              graceEndsAt={graceEndsAt}
+              graceNextPrayerLabel={graceNextPrayerLabel}
+              onGraceExpire={() => {
+                if (simulateGracePeriod) {
+                  setSimulateGracePeriod(false)
+                  setSimulatedGraceEndsAt(null)
+                }
+              }}
             />
           )}
 
-          {/* Dev-Only Preview Switcher (Otomatis hilang saat pnpm build / produksi) */}
-          {import.meta.env.DEV && (
-            <div
-              aria-label="Pratinjau tema waktu sholat (mode dev)"
-              className="flex flex-wrap items-center gap-1.5 rounded-xl border border-border/80 bg-surface p-1.5"
+          {/* Preview Switcher & Simulasi Sedang Sholat */}
+          <div
+            aria-label="Pratinjau tema waktu sholat"
+            className="flex flex-wrap items-center gap-1.5 rounded-xl border border-border/80 bg-surface p-1.5"
+          >
+            <button
+              type="button"
+              onClick={() => setPreviewPrayer(null)}
+              className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                previewPrayer === null
+                  ? 'bg-primary text-primary-fg'
+                  : 'text-text-muted hover:bg-surface-elevated hover:text-text'
+              }`}
             >
+              Auto
+            </button>
+            {FIVE_PRAYERS.map((item) => (
               <button
+                key={item.name}
                 type="button"
-                onClick={() => setPreviewPrayer(null)}
+                onClick={() => setPreviewPrayer(item.name)}
                 className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
-                  previewPrayer === null
+                  previewPrayer === item.name
                     ? 'bg-primary text-primary-fg'
                     : 'text-text-muted hover:bg-surface-elevated hover:text-text'
                 }`}
               >
-                Auto
+                {item.label}
               </button>
-              {FIVE_PRAYERS.map((item) => (
-                <button
-                  key={item.name}
-                  type="button"
-                  onClick={() => setPreviewPrayer(item.name)}
-                  className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
-                    previewPrayer === item.name
-                      ? 'bg-primary text-primary-fg'
-                      : 'text-text-muted hover:bg-surface-elevated hover:text-text'
-                  }`}
-                >
-                  {item.label}
-                </button>
-              ))}
-              <button
-                type="button"
-                aria-pressed={simulateGracePeriod}
-                onClick={() => setSimulateGracePeriod((prev) => !prev)}
-                className={`ml-auto rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
-                  simulateGracePeriod
-                    ? 'border-primary bg-primary-soft text-primary-ink'
-                    : 'border-border text-text-muted hover:bg-surface-elevated hover:text-text'
-                }`}
-              >
-                Simulasi Sedang Sholat
-              </button>
-            </div>
-          )}
+            ))}
+            <button
+              type="button"
+              aria-pressed={simulateGracePeriod}
+              onClick={handleToggleSimulateGrace}
+              className={`ml-auto rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                simulateGracePeriod
+                  ? 'border-primary bg-primary-soft text-primary-ink'
+                  : 'border-border text-text-muted hover:bg-surface-elevated hover:text-text'
+              }`}
+            >
+              Simulasi Sedang Sholat
+            </button>
+          </div>
         </div>
 
         {/* Konten Jadwal */}

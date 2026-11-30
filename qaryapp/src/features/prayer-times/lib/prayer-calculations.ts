@@ -260,6 +260,27 @@ export interface ActivePrayerDisplay {
   prayerName: PrayerName
   isGracePeriod: boolean
   elapsedMinutes: number
+  graceEndsAt: Date | null
+}
+
+/**
+ * Mengembalikan label waktu sholat berikutnya setelah `prayerName`.
+ */
+export function getNextPrayerLabelAfter(prayerName: PrayerName): string {
+  const idx = FIVE_PRAYERS.findIndex((p) => p.name === prayerName)
+  if (idx === -1) return FIVE_PRAYERS[0].label
+  return FIVE_PRAYERS[(idx + 1) % FIVE_PRAYERS.length].label
+}
+
+/**
+ * Memformat sisa waktu jeda 15 menit dalam format MM:SS (mis. "14:59").
+ */
+export function formatGraceCountdown(graceEndsAt: Date, currentTime: Date = new Date()): string {
+  const remainingMs = Math.max(0, graceEndsAt.getTime() - currentTime.getTime())
+  const totalSeconds = Math.ceil(remainingMs / 1000)
+  const minutes = Math.floor(totalSeconds / 60)
+  const seconds = totalSeconds % 60
+  return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`
 }
 
 /**
@@ -274,7 +295,12 @@ export function resolveActivePrayerDisplay(
   graceMinutes: number = PRAYER_GRACE_MINUTES,
 ): ActivePrayerDisplay {
   if (!nextPrayer) {
-    return { prayerName: 'subuh', isGracePeriod: false, elapsedMinutes: 0 }
+    return {
+      prayerName: 'subuh',
+      isGracePeriod: false,
+      elapsedMinutes: 0,
+      graceEndsAt: null,
+    }
   }
 
   if (nextPrayer.previousPrayerName && nextPrayer.previousPrayerTime) {
@@ -285,6 +311,7 @@ export function resolveActivePrayerDisplay(
         prayerName: nextPrayer.previousPrayerName,
         isGracePeriod: true,
         elapsedMinutes: Math.floor(elapsedMs / 60000),
+        graceEndsAt: new Date(nextPrayer.previousPrayerTime.getTime() + graceMs),
       }
     }
   }
@@ -293,5 +320,6 @@ export function resolveActivePrayerDisplay(
     prayerName: nextPrayer.name,
     isGracePeriod: false,
     elapsedMinutes: 0,
+    graceEndsAt: null,
   }
 }

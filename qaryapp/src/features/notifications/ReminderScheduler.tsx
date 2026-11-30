@@ -61,6 +61,7 @@ export function ReminderScheduler() {
 
   const [isPlayingAdzan, setIsPlayingAdzan] = useState(false)
   const [autoplayBlocked, setAutoplayBlocked] = useState(false)
+  const [activePrayerLabel, setActivePrayerLabel] = useState<string | null>(null)
 
   const playbackRef = useRef<AdzanPlaybackHandle | null>(null)
   const timerRef = useRef<number | null>(null)
@@ -74,9 +75,13 @@ export function ReminderScheduler() {
     }
     setIsPlayingAdzan(false)
     setAutoplayBlocked(false)
+    setActivePrayerLabel(null)
   }, [])
 
-  const playAdzan = useCallback(async () => {
+  const playAdzan = useCallback(async (prayerLabel?: string) => {
+    if (prayerLabel) {
+      setActivePrayerLabel(prayerLabel)
+    }
     if (playbackRef.current) return
 
     try {
@@ -84,6 +89,7 @@ export function ReminderScheduler() {
         playbackRef.current = null
         setIsPlayingAdzan(false)
         setAutoplayBlocked(false)
+        setActivePrayerLabel(null)
       })
       playbackRef.current = handle
       setIsPlayingAdzan(true)
@@ -134,7 +140,7 @@ export function ReminderScheduler() {
         settings.reminders.adzanPrayers?.[trigger.prayerName] ?? true
 
       if (allowSound && settings.reminders.mode === 'notification-adzan' && isPrayerAdzanEnabled) {
-        await playAdzan()
+        await playAdzan(trigger.label)
       }
     },
     [
@@ -207,46 +213,78 @@ export function ReminderScheduler() {
 
   const showPlayingBar = settings.reminders.enabled && isPlayingAdzan
   const showAutoplayBar = settings.reminders.enabled && autoplayBlocked
+  const isBarOpen = showPlayingBar || showAutoplayBar
 
-  if (!showPlayingBar && !showAutoplayBar) {
-    return null
-  }
+  const titleText = activePrayerLabel
+    ? `Waktunya Sholat ${activePrayerLabel}`
+    : showPlayingBar
+      ? 'Adzan Sedang Berkumandang'
+      : 'Pengingat Adzan'
 
   return (
     <div
       role="region"
       aria-label="Kontrol audio adzan"
-      className="fixed top-2 inset-x-0 z-50 mx-auto max-w-md px-4"
+      aria-hidden={!isBarOpen}
+      className={`fixed top-3 inset-x-0 z-50 mx-auto max-w-md px-4 pointer-events-none transition-all duration-300 ease-out ${
+        isBarOpen ? 'opacity-100 translate-y-0' : 'opacity-0 -translate-y-3'
+      }`}
     >
-      <div className="flex items-center justify-between gap-3 rounded-xl border border-primary/30 bg-surface px-3.5 py-2 shadow-lg">
+      <div
+        className={`flex items-center justify-between gap-3 rounded-3xl border border-emerald-400/25 bg-gradient-to-r from-emerald-950/92 via-emerald-900/90 to-emerald-950/92 px-4 py-3 text-white shadow-lg backdrop-blur-md ${
+          isBarOpen ? 'pointer-events-auto' : 'pointer-events-none'
+        }`}
+      >
         {showPlayingBar ? (
           <>
-            <div className="flex items-center gap-2 text-xs font-medium text-text">
-              <Volume2 className="h-4 w-4 text-primary shrink-0" />
-              <span>Adzan sedang diputar</span>
+            <div className="flex min-w-0 items-center gap-3">
+              <div className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-amber-300/30 bg-emerald-400/15">
+                <span
+                  aria-hidden="true"
+                  className="absolute inset-0 rounded-2xl border border-amber-300/30 animate-ping opacity-40"
+                />
+                <Volume2 className="h-4 w-4 text-amber-300" />
+              </div>
+              <div className="min-w-0">
+                <p className="truncate text-sm font-semibold leading-tight text-white">
+                  {titleText}
+                </p>
+                <p className="mt-0.5 truncate text-[11px] text-emerald-100/80">
+                  Suara adzan sedang diputar
+                </p>
+              </div>
             </div>
             <button
               type="button"
               onClick={stopAdzan}
               aria-label="Hentikan adzan"
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] border border-danger px-3 text-xs font-medium text-danger hover:bg-danger/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger cursor-pointer"
+              className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-full border border-amber-300/35 bg-white/15 px-3.5 text-xs font-semibold text-white transition-all hover:bg-white/25 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 cursor-pointer"
             >
-              <VolumeX className="h-4 w-4" />
-              <span>Hentikan adzan</span>
+              <VolumeX className="h-3.5 w-3.5 text-amber-300" />
+              <span>Hentikan Adzan</span>
             </button>
           </>
         ) : (
           <>
-            <div className="flex items-center gap-2 text-xs font-medium text-text">
-              <Volume2 className="h-4 w-4 text-primary shrink-0" />
-              <span>Ketuk untuk memutar adzan</span>
+            <div className="flex min-w-0 items-center gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-amber-300/30 bg-emerald-400/15">
+                <Volume2 className="h-4 w-4 text-amber-300" />
+              </div>
+              <div className="min-w-0">
+                <p className="truncate text-sm font-semibold leading-tight text-white">
+                  {titleText}
+                </p>
+                <p className="mt-0.5 truncate text-[11px] text-emerald-100/80">
+                  Ketuk untuk memutar suara adzan
+                </p>
+              </div>
             </div>
-            <div className="flex items-center gap-1.5">
+            <div className="flex shrink-0 items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => void playAdzan()}
                 aria-label="Putar adzan"
-                className="inline-flex min-h-[44px] items-center rounded-[10px] bg-primary px-3 text-xs font-medium text-primary-fg hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer"
+                className="inline-flex min-h-[40px] items-center rounded-full bg-amber-400/90 px-4 text-xs font-semibold text-emerald-950 transition-all hover:bg-amber-400 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 cursor-pointer"
               >
                 Putar
               </button>
@@ -254,7 +292,7 @@ export function ReminderScheduler() {
                 type="button"
                 onClick={stopAdzan}
                 aria-label="Tutup pemutar adzan"
-                className="inline-flex min-h-[44px] items-center rounded-[10px] px-2.5 text-xs font-medium text-text-muted hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer"
+                className="inline-flex min-h-[40px] items-center rounded-full px-2.5 text-xs font-medium text-emerald-100/80 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white cursor-pointer"
               >
                 Tutup
               </button>

@@ -1,6 +1,7 @@
 import { Link } from 'react-router'
 import { Clock, MapPin } from 'lucide-react'
 import { PrayerSkyBackdrop } from './PrayerSkyBackdrop'
+import { useGraceCountdown } from '../lib/useGraceCountdown'
 import type { PrayerTheme } from '../lib/prayer-theme'
 
 interface PrayerHeroCardProps {
@@ -10,6 +11,9 @@ interface PrayerHeroCardProps {
   prayerTime: string
   countdownText: string
   isGracePeriod?: boolean
+  graceEndsAt?: Date | null
+  graceNextPrayerLabel?: string
+  onGraceExpire?: () => void
 }
 
 export function PrayerHeroCard({
@@ -19,7 +23,12 @@ export function PrayerHeroCard({
   prayerTime,
   countdownText,
   isGracePeriod = false,
+  graceEndsAt = null,
+  graceNextPrayerLabel,
+  onGraceExpire,
 }: PrayerHeroCardProps) {
+  const graceCountdown = useGraceCountdown(isGracePeriod ? graceEndsAt : null, onGraceExpire)
+
   return (
     <section
       aria-label={`Jadwal sholat terdekat ${theme.label}`}
@@ -63,7 +72,7 @@ export function PrayerHeroCard({
         </div>
 
         {/* Baris Bawah: Badge Hitung Mundur / Status Jeda 15 Menit */}
-        <div className="flex items-center pt-0.5">
+        <div className="pt-0.5">
           <span
             className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium text-white backdrop-blur-md transition-colors duration-500 ${
               isGracePeriod
@@ -72,8 +81,22 @@ export function PrayerHeroCard({
             }`}
           >
             <Clock className="h-3.5 w-3.5 shrink-0 text-white/90" />
-            <span>{countdownText}</span>
+            {isGracePeriod && graceCountdown ? (
+              <span>
+                Jeda sholat ·{' '}
+                <span className="font-mono font-semibold tabular-nums" data-testid="grace-countdown">
+                  {graceCountdown}
+                </span>
+              </span>
+            ) : (
+              <span>{countdownText}</span>
+            )}
           </span>
+          {isGracePeriod && graceNextPrayerLabel && (
+            <p className="mt-1.5 text-[11px] leading-relaxed text-white/80 drop-shadow-xs">
+              Waktu jeda 15 menit (adzan, iqomah &amp; sholat) sebelum hitung mundur {graceNextPrayerLabel}
+            </p>
+          )}
         </div>
       </div>
     </section>
