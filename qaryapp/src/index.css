@@ -55,7 +55,7 @@ body {
   font-family: var(--font-ui);
 }
 
-.qibla-map-dark .leaflet-tile-pane {
+.qibla-map-dark img.leaflet-tile {
   filter: invert(100%) hue-rotate(180deg) brightness(95%) contrast(90%);
 }
 

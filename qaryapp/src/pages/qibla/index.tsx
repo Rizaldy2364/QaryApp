@@ -98,11 +98,16 @@ function QiblaHeaderControls({
 
 export default function QiblaPage() {
   usePageTitle('Kiblat')
-  const { settings } = useSettings()
+  const { settings, updateSettings } = useSettings()
   const { resolvedTheme } = useTheme()
   const location = settings.location
   const effectiveMapTheme: 'light' | 'dark' =
     settings.mapTheme === 'system' ? resolvedTheme : settings.mapTheme
+
+  const handleToggleMapTheme = () => {
+    const nextMapTheme = effectiveMapTheme === 'dark' ? 'light' : 'dark'
+    updateSettings({ mapTheme: nextMapTheme })
+  }
 
   // Koordinat lokasi (fallback Jakarta jika lokasi belum dipilih)
   const userLat = location?.coordinates?.latitude ?? -6.2088
@@ -123,6 +128,10 @@ export default function QiblaPage() {
 
   const [viewMode, setViewMode] = useState<QiblaViewMode>('compass')
   const [hasOpenedMap, setHasOpenedMap] = useState(false)
+  const [mapViewport, setMapViewport] = useState<{
+    center: [number, number]
+    zoom: number
+  } | null>(null)
 
   const handleChangeViewMode = (mode: QiblaViewMode) => {
     if (mode === 'map') setHasOpenedMap(true)
@@ -182,6 +191,7 @@ export default function QiblaPage() {
             }
           >
             <QiblaMap
+              key={`qibla-map-${effectiveMapTheme}`}
               userLat={userLat}
               userLng={userLng}
               locationName={locationName}
@@ -191,6 +201,10 @@ export default function QiblaPage() {
               hasSensor={hasSensor}
               accuracySource={accuracySource}
               mapTheme={effectiveMapTheme}
+              initialCenter={mapViewport?.center}
+              initialZoom={mapViewport?.zoom}
+              onViewportChange={setMapViewport}
+              onToggleMapTheme={handleToggleMapTheme}
             />
           </Suspense>
         </div>
