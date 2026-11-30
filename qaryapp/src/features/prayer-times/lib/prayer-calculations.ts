@@ -253,3 +253,45 @@ export function calculateNextPrayer(
     previousPrayerTime: isyaToday.timeObj,
   }
 }
+
+export const PRAYER_GRACE_MINUTES = 15
+
+export interface ActivePrayerDisplay {
+  prayerName: PrayerName
+  isGracePeriod: boolean
+  elapsedMinutes: number
+}
+
+/**
+ * Menentukan waktu sholat yang aktif ditampilkan:
+ * - Selama 0..15 menit setelah masuk waktu sholat (`PRAYER_GRACE_MINUTES`), tetap bertahan
+ *   pada waktu sholat yang baru masuk (fase Adzan, Iqomah & Sholat).
+ * - Setelah lewat 15 menit, beralih ke waktu sholat berikutnya.
+ */
+export function resolveActivePrayerDisplay(
+  nextPrayer: NextPrayerInfo | null,
+  currentTime: Date = new Date(),
+  graceMinutes: number = PRAYER_GRACE_MINUTES,
+): ActivePrayerDisplay {
+  if (!nextPrayer) {
+    return { prayerName: 'subuh', isGracePeriod: false, elapsedMinutes: 0 }
+  }
+
+  if (nextPrayer.previousPrayerName && nextPrayer.previousPrayerTime) {
+    const elapsedMs = currentTime.getTime() - nextPrayer.previousPrayerTime.getTime()
+    const graceMs = graceMinutes * 60 * 1000
+    if (elapsedMs >= 0 && elapsedMs <= graceMs) {
+      return {
+        prayerName: nextPrayer.previousPrayerName,
+        isGracePeriod: true,
+        elapsedMinutes: Math.floor(elapsedMs / 60000),
+      }
+    }
+  }
+
+  return {
+    prayerName: nextPrayer.name,
+    isGracePeriod: false,
+    elapsedMinutes: 0,
+  }
+}

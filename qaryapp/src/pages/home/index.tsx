@@ -30,7 +30,10 @@ import {
   FIVE_PRAYERS,
   cleanPrayerTime,
   parseTimeInZone,
+  resolveActivePrayerDisplay,
 } from '../../features/prayer-times/lib/prayer-calculations'
+import { getPrayerTheme } from '../../features/prayer-times/lib/prayer-theme'
+import { PrayerSkyBackdrop } from '../../features/prayer-times/components/PrayerSkyBackdrop'
 import { PrayerCountdown } from './PrayerCountdown'
 import { usePageTitle } from '../../lib/usePageTitle'
 import { Card } from '../../components/ui/Card'
@@ -80,6 +83,24 @@ export default function HomePage() {
     timezone,
     refetch,
   } = usePrayerTimes(location)
+
+  // Perbarui waktu setiap 30 detik agar jeda 15 menit & tema langit selalu sinkron otomatis
+  const [currentTime, setCurrentTime] = useState(() => new Date())
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setCurrentTime(new Date())
+    }, 30000)
+    return () => window.clearInterval(timer)
+  }, [])
+
+  const activeDisplay = useMemo(
+    () => resolveActivePrayerDisplay(nextPrayer, currentTime),
+    [nextPrayer, currentTime],
+  )
+  const activeTheme = useMemo(
+    () => getPrayerTheme(activeDisplay.prayerName),
+    [activeDisplay.prayerName],
+  )
 
   const { requestLocation, status: geoStatus } = useGeolocation()
 
@@ -191,7 +212,7 @@ export default function HomePage() {
       const rawTime = todayData.timings[key]
       const cleanTime = cleanPrayerTime(rawTime)
       const prayerDate = parseTimeInZone(year, month, day, rawTime, timezone)
-      const isNext = nextPrayer?.name === name
+      const isNext = activeDisplay.prayerName === name
 
       let Icon = Sun
       if (name === 'subuh') Icon = Sunrise
@@ -209,7 +230,13 @@ export default function HomePage() {
         Icon,
       }
     })
-  }, [todayData, timezone, nextPrayer])
+  }, [todayData, timezone, activeDisplay.prayerName])
+
+  const activeClockTime =
+    (activeDisplay.isGracePeriod
+      ? prayerTimeline.find((item) => item.name === activeDisplay.prayerName)
+          ?.cleanTime
+      : nextPrayer?.timeStr) || '--:--'
 
   // Persentase khatam Quran (berdasarkan nomor surah atau perkiraan 114 surah)
   const quranCompletionPercent = useMemo(() => {
@@ -280,26 +307,11 @@ export default function HomePage() {
       )}
 
       {/* ========================================================
-          BAGIAN ATAS: HEADER HIJAU JADWAL SHOLAT
+          BAGIAN ATAS: HEADER DINAMIS JADWAL SHOLAT (MODE AUTO)
           ======================================================== */}
-      <section className="relative overflow-hidden bg-gradient-to-b from-[#1F7A4D] via-[#176340] to-[#0B2E20] text-white pt-6 pb-16 shadow-none">
-        {/* Background Siluet Masjid dan Ornamen */}
-        <div className="absolute inset-0 pointer-events-none opacity-20">
-          <svg
-            className="w-full h-full object-cover"
-            viewBox="0 0 375 300"
-            preserveAspectRatio="xMidYMid slice"
-            aria-hidden="true"
-          >
-            <path
-              d="M0 300V240h50v-20a25 25 0 0 1 50 0v20h30v-80l8-15 8 15v80h35v-30h40v30h154v60z"
-              fill="#FFFFFF"
-            />
-            <circle cx="280" cy="50" r="1.5" fill="#FFFFFF" />
-            <circle cx="120" cy="70" r="1.5" fill="#FFFFFF" />
-            <circle cx="60" cy="40" r="1.5" fill="#FFFFFF" />
-          </svg>
-        </div>
+      <section className="relative overflow-hidden text-white pt-6 pb-16 shadow-none">
+        {/* Layer Langit Dinamis & Benda Langit (Sinkron dengan Jadwal Sholat) */}
+        <PrayerSkyBackdrop theme={activeTheme} variant="home" />
 
         {/* Baris Atas: Tanggal Masehi dan Lonceng Notifikasi */}
         <div className="relative z-10 flex items-center justify-between text-xs px-5">
@@ -325,13 +337,25 @@ export default function HomePage() {
         {/* Busur Lingkaran & Waktu Sholat Berikutnya (Tautan ke /jadwal-sholat) */}
         <Link
           to="/jadwal-sholat"
-          aria-label={`Buka jadwal sholat lengkap. Sholat berikutnya: ${nextPrayer?.label || ''} pukul ${nextPrayer?.timeStr || ''}`}
+          aria-label={`Buka jadwal sholat lengkap. ${
+            activeDisplay.isGracePeriod
+              ? `Sedang berlangsung: ${activeTheme.label}`
+              : `Sholat berikutnya: ${nextPrayer?.label || ''}`
+          } pukul ${activeClockTime}`}
           className="relative z-10 mt-6 flex flex-col items-center justify-center text-center px-4 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white rounded-2xl cursor-pointer"
         >
-          {/* Badge Sholat Berikutnya */}
+          {/* Badge Sholat Berikutnya / Sedang Berlangsung */}
           <div className="mb-2">
-            <span className="inline-block rounded-full bg-white/20 backdrop-blur-md px-3.5 py-1 text-xs font-medium text-white shadow-xs group-hover:bg-white/30 transition-colors">
-              Mendatang: {nextPrayer?.label || 'Sholat'}
+            <span
+              className={`inline-block rounded-full backdrop-blur-md px-3.5 py-1 text-xs font-medium text-white shadow-xs transition-colors duration-500 ${
+                activeDisplay.isGracePeriod
+                  ? 'bg-emerald-900/50 border border-emerald-300/45'
+                  : 'bg-black/25 border border-white/20 group-hover:bg-black/35'
+              }`}
+            >
+              {activeDisplay.isGracePeriod
+                ? `Sedang berlangsung: ${activeTheme.label}`
+                : `Mendatang: ${nextPrayer?.label || activeTheme.label}`}
             </span>
           </div>
 
@@ -356,7 +380,11 @@ export default function HomePage() {
                 stroke="#E0B863"
                 strokeWidth="8"
                 strokeDasharray="251.2"
-                strokeDashoffset={251.2 - (251.2 * (nextPrayer?.progress || 0)) / 100}
+                strokeDashoffset={
+                  activeDisplay.isGracePeriod
+                    ? 0
+                    : 251.2 - (251.2 * (nextPrayer?.progress || 0)) / 100
+                }
                 strokeLinecap="round"
                 className="transition-all duration-500 ease-out"
               />
@@ -365,16 +393,22 @@ export default function HomePage() {
             {/* Jam Waktu Sholat Besar */}
             <div className="flex flex-col items-center justify-center pt-7">
               <span className="font-mono text-5xl font-extrabold tracking-tight text-white drop-shadow-sm group-hover:scale-105 transition-transform">
-                {nextPrayer?.timeStr || '--:--'}
+                {activeClockTime}
               </span>
             </div>
           </div>
 
-          {/* Teks Hitung Mundur */}
-          <PrayerCountdown
-            targetDate={nextPrayer?.timeObj}
-            className="-mt-5 text-xs text-[#F7F5EC]/90 font-medium"
-          />
+          {/* Teks Hitung Mundur / Status Jeda 15 Menit */}
+          {activeDisplay.isGracePeriod ? (
+            <p className="-mt-5 text-xs text-[#F7F5EC]/95 font-medium drop-shadow-xs">
+              Adzan, Iqomah &amp; Sholat
+            </p>
+          ) : (
+            <PrayerCountdown
+              targetDate={nextPrayer?.timeObj}
+              className="-mt-5 text-xs text-[#F7F5EC]/90 font-medium drop-shadow-xs"
+            />
+          )}
         </Link>
 
         {/* Timeline 5 Waktu Sholat Horisontal (Dapat diklik ke /jadwal-sholat) */}
