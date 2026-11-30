@@ -3,15 +3,16 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.tsx'
 
-// Daftarkan service worker dengan auto-update, cek pembaruan berkala (setiap 1 jam),
-// dan muat ulang otomatis saat service worker baru mengambil alih kontrol.
+// Daftarkan service worker dengan auto-update, cek pembaruan saat buka aplikasi,
+// secara berkala (setiap 20 menit), serta saat kembali dari background,
+// dan muat ulang 1x otomatis saat service worker baru mengambil alih kontrol.
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   const hadController = Boolean(navigator.serviceWorker.controller)
-  let reloading = false
+  let refreshing = false
 
   navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (hadController && !reloading) {
-      reloading = true
+    if (hadController && !refreshing) {
+      refreshing = true
       window.location.reload()
     }
   })
@@ -20,10 +21,21 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
     navigator.serviceWorker
       .register('/sw.js')
       .then((registration) => {
-        void registration.update()
-        window.setInterval(() => {
-          void registration.update()
-        }, 60 * 60 * 1000)
+        const checkForUpdate = () => {
+          void registration.update().catch(() => {
+            // Abaikan galat pengecekan pembaruan saat luring
+          })
+        }
+
+        checkForUpdate()
+
+        window.setInterval(checkForUpdate, 20 * 60 * 1000)
+
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') {
+            checkForUpdate()
+          }
+        })
       })
       .catch((error) => {
         console.warn('[SW Registration Error]', error)
