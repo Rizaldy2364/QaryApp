@@ -36,7 +36,7 @@ import type { Dzikir, DzikirProgress } from '../../types'
 export default function DzikirPage() {
   usePageTitle('Dzikir Pagi & Petang')
   const [searchParams, setSearchParams] = useSearchParams()
-  const { settings } = useSettings()
+  const { settings, updateSettings } = useSettings()
   const { todayData, timezone } = usePrayerTimes(settings.location)
 
   // Tanggal hari ini dalam format YYYY-MM-DD sesuai zona waktu lokasi
@@ -271,33 +271,77 @@ export default function DzikirPage() {
   }
 
   const arabSizeClass = {
-    small: 'text-2xl leading-[2.2]',
-    medium: 'text-3xl leading-[2.2]',
-    large: 'text-4xl leading-[2.2]',
+    small: 'text-[24px] leading-[2.15]',
+    medium: 'text-[28px] leading-[2.2]',
+    large: 'text-[34px] leading-[2.25]',
   }[settings.arabSize]
 
+  const arabSizeLabel = {
+    small: 'Kecil',
+    medium: 'Sedang',
+    large: 'Besar',
+  }[settings.arabSize]
+
+  const arabToggleScaleClass = {
+    small: 'scale-90 text-xs',
+    medium: 'scale-100 text-sm',
+    large: 'scale-115 text-base',
+  }[settings.arabSize]
+
+  const handleCycleArabSize = () => {
+    const nextSize =
+      settings.arabSize === 'small'
+        ? 'medium'
+        : settings.arabSize === 'medium'
+          ? 'large'
+          : 'small'
+    updateSettings({ arabSize: nextSize })
+  }
+
   return (
-    <div className="h-dvh lg:h-screen flex flex-col overflow-hidden pb-20 lg:pb-6">
+    <div className="h-dvh -mb-8 flex flex-col overflow-hidden pb-2">
       {/* Area aria-live untuk pengumuman dinamis penghitung */}
       <div className="sr-only" role="status" aria-live="polite">
         {liveAnnouncement}
       </div>
 
-      {/* Header & Tabs Pagi/Petang Terpadu (Menyatu dengan background halaman) */}
+      {/* Header (Panah Kembali + Judul + Toggle Aa Dinamis) & Tabs Pagi/Petang */}
       <div className="w-full shrink-0 border-b border-border bg-transparent">
-        <Header title="Dzikir" showBack={false} />
+        <Header
+          title="Dzikir"
+          showBack={true}
+          className="pt-1.5 pb-0.5"
+          rightAction={
+            <button
+              type="button"
+              onClick={handleCycleArabSize}
+              aria-label={`Ubah ukuran teks Arab (saat ini: ${arabSizeLabel})`}
+              title={`Ukuran teks Arab: ${arabSizeLabel}`}
+              className="flex h-10 w-10 min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-border/80 bg-surface font-semibold text-text transition-colors hover:bg-primary-soft/40 active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            >
+              <span
+                className={cn(
+                  'inline-block leading-none tracking-tight transition-all duration-200',
+                  arabToggleScaleClass,
+                )}
+              >
+                Aa
+              </span>
+            </button>
+          }
+        />
         <div className="mx-auto max-w-[720px]">
           <Tabs
             tabs={[
               {
                 id: 'morning',
                 label: 'Dzikir Pagi',
-                icon: <Sun size={18} />,
+                icon: <Sun size={17} />,
               },
               {
                 id: 'evening',
                 label: 'Dzikir Petang',
-                icon: <Moon size={18} />,
+                icon: <Moon size={17} />,
               },
             ]}
             activeTab={selectedPeriod}
@@ -307,7 +351,7 @@ export default function DzikirPage() {
         </div>
       </div>
 
-      <main className="mx-auto w-full max-w-[720px] flex-1 min-h-0 flex flex-col px-4 pt-3 pb-2">
+      <main className="mx-auto w-full max-w-[720px] flex-1 min-h-0 flex flex-col px-3.5 sm:px-4 pt-2 pb-1">
         {isLoading ? (
           <div className="space-y-4">
             <div className="space-y-2">
@@ -365,9 +409,9 @@ export default function DzikirPage() {
             </div>
           </Card>
         ) : currentDzikir ? (
-          <div key={selectedPeriod} className="flex-1 min-h-0 flex flex-col gap-3 animate-tab-enter">
+          <div key={selectedPeriod} className="flex-1 min-h-0 flex flex-col gap-2 animate-tab-enter">
             {/* Indikator Progres */}
-            <div className="shrink-0 space-y-2">
+            <div className="shrink-0 space-y-1.5">
               <div className="flex items-center justify-between text-xs text-text-muted">
                 <div className="flex items-center gap-1.5">
                   <IconButton

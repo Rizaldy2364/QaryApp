@@ -49,13 +49,13 @@ export function AppRouter() {
             <Route path="/" element={<HomePage />} />
             <Route path="/quran-doa" element={<QuranDoaPage />} />
             <Route path="/kiblat" element={<QiblaPage />} />
-            <Route path="/dzikir" element={<DzikirPage />} />
             <Route path="/tersimpan" element={<BookmarksPage />} />
             <Route path="/profil" element={<ProfilePage />} />
           </Route>
 
           {/* Stack Routes (tanpa BottomBar) */}
           <Route element={<StackLayout />}>
+            <Route path="/dzikir" element={<DzikirPage />} />
             <Route path="/quran" element={<SurahListPage />} />
             <Route path="/quran/juz/:juzNumber" element={<JuzDetailPage />} />
             <Route path="/quran/page/:pageNumber" element={<MushafPageView />} />
