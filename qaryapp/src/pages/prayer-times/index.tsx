@@ -1,9 +1,19 @@
 import { useState, useEffect, useMemo, useRef } from 'react'
-import { Link, useLocation } from 'react-router'
-import { Check, MapPin, Bell, AlertCircle, Volume2, VolumeX } from 'lucide-react'
+import { useLocation } from 'react-router'
+import {
+  Check,
+  Bell,
+  AlertCircle,
+  Volume2,
+  VolumeX,
+  Sunrise,
+  Sun,
+  SunMedium,
+  Sunset,
+  Moon,
+} from 'lucide-react'
 import { Header } from '../../components/layout/Header'
 import { Card } from '../../components/ui/Card'
-import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
 import { Switch } from '../../components/ui/Switch'
 import { SegmentedControl } from '../../components/ui/SegmentedControl'
@@ -11,6 +21,8 @@ import { Skeleton } from '../../components/feedback/Skeleton'
 import { ErrorState } from '../../components/feedback/ErrorState'
 import { useSettings } from '../../features/settings/useSettings'
 import { usePrayerTimes } from '../../features/prayer-times/usePrayerTimes'
+import { PrayerHeroCard } from '../../features/prayer-times/components/PrayerHeroCard'
+import { getPrayerTheme } from '../../features/prayer-times/lib/prayer-theme'
 import {
   checkAdzanAvailable,
   startAdzanSound,
@@ -20,6 +32,7 @@ import {
   FIVE_PRAYERS,
   cleanPrayerTime,
   parseTimeInZone,
+  resolveActivePrayerDisplay,
 } from '../../features/prayer-times/lib/prayer-calculations'
 import {
   getPrayerLogs,
@@ -42,6 +55,8 @@ export function PrayerTimesPage() {
   const adzanPreviewRef = useRef<AdzanPlaybackHandle | null>(null)
   const [showPermissionPrompt, setShowPermissionPrompt] = useState(false)
   const [permissionFeedback, setPermissionFeedback] = useState<string | null>(null)
+  const [previewPrayer, setPreviewPrayer] = useState<PrayerName | null>(null)
+  const [simulateGracePeriod, setSimulateGracePeriod] = useState(false)
 
   useEffect(() => {
     let ignore = false
@@ -175,8 +190,14 @@ export function PrayerTimesPage() {
     }
   }
 
-  // Hari dan tanggal sekarang
-  const [currentDate] = useState(() => new Date())
+  // Hari dan tanggal sekarang (diperbarui tiap 30 detik agar jeda 15 menit akurat)
+  const [currentDate, setCurrentDate] = useState(() => new Date())
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setCurrentDate(new Date())
+    }, 30000)
+    return () => window.clearInterval(timer)
+  }, [])
   const todayDateStr = useMemo(() => {
     if (todayData?.date.gregorian.date) {
       return todayData.date.gregorian.date.split('-').reverse().join('-')
@@ -246,6 +267,21 @@ export function PrayerTimesPage() {
     }
   }
 
+  const activeDisplay = useMemo(
+    () => resolveActivePrayerDisplay(nextPrayer, currentDate),
+    [nextPrayer, currentDate],
+  )
+  const activePrayerName: PrayerName =
+    previewPrayer ?? activeDisplay.prayerName
+  const isGracePeriod =
+    (import.meta.env.DEV && simulateGracePeriod) ||
+    (!previewPrayer && activeDisplay.isGracePeriod)
+
+  const activeTheme = useMemo(
+    () => getPrayerTheme(activePrayerName),
+    [activePrayerName],
+  )
+
   // Hitung apakah masing-masing waktu sholat sudah tiba
   const prayerRows = useMemo(() => {
     if (!todayData) return []
@@ -260,7 +296,7 @@ export function PrayerTimesPage() {
       const cleanTime = cleanPrayerTime(rawTime)
       const prayerDate = parseTimeInZone(year, month, day, rawTime, timezone)
       const isPassed = currentDate.getTime() >= prayerDate.getTime()
-      const isNext = nextPrayer?.name === name
+      const isNext = activePrayerName === name
       const isMarked = markedPrayers.has(name)
 
       return {
@@ -273,9 +309,37 @@ export function PrayerTimesPage() {
         isMarked,
       }
     })
-  }, [todayData, timezone, currentDate, nextPrayer, markedPrayers])
+  }, [todayData, timezone, currentDate, activePrayerName, markedPrayers])
 
   const cityName = settings.location?.city || 'Jakarta'
+  const heroPrayerTime =
+    (previewPrayer || isGracePeriod
+      ? prayerRows.find((r) => r.name === activePrayerName)?.cleanTime
+      : nextPrayer?.timeStr) ??
+    prayerRows[0]?.cleanTime ??
+    '--:--'
+  const heroCountdownText = isGracePeriod
+    ? 'Sedang berlangsung · Adzan, Iqomah & Sholat'
+    : previewPrayer && previewPrayer !== nextPrayer?.name
+      ? `Pratinjau tema ${activeTheme.label}`
+      : nextPrayer
+        ? `Menuju ${activeTheme.label} · ${nextPrayer.countdownText}`
+        : `Menuju ${activeTheme.label}`
+
+  const renderPrayerIcon = (name: PrayerName, accentClass: string) => {
+    switch (name) {
+      case 'subuh':
+        return <Sunrise className={`h-4 w-4 shrink-0 ${accentClass}`} />
+      case 'dzuhur':
+        return <Sun className={`h-4 w-4 shrink-0 ${accentClass}`} />
+      case 'ashar':
+        return <SunMedium className={`h-4 w-4 shrink-0 ${accentClass}`} />
+      case 'maghrib':
+        return <Sunset className={`h-4 w-4 shrink-0 ${accentClass}`} />
+      case 'isya':
+        return <Moon className={`h-4 w-4 shrink-0 ${accentClass}`} />
+    }
+  }
 
   return (
     <div className="pb-16">
@@ -285,18 +349,66 @@ export function PrayerTimesPage() {
       />
 
       <div className="mx-auto max-w-[720px] px-4 pt-3">
-        {/* Subheader tanggal dan lokasi */}
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
-          <p className="text-sm font-medium text-text">
-            {formattedDate}
-          </p>
-          <Link
-            to="/lokasi"
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-md px-1 py-0.5"
-          >
-            <MapPin className="h-3.5 w-3.5" />
-            <span>{cityName}</span>
-          </Link>
+        {/* Hero Card Dinamis 5 Waktu Sholat */}
+        <div className="mb-4 space-y-2.5">
+          {status === 'loading' && !todayData ? (
+            <Skeleton className="h-44 w-full rounded-2xl" />
+          ) : (
+            <PrayerHeroCard
+              theme={activeTheme}
+              cityName={cityName}
+              formattedDate={formattedDate}
+              prayerTime={heroPrayerTime}
+              countdownText={heroCountdownText}
+              isGracePeriod={isGracePeriod}
+            />
+          )}
+
+          {/* Dev-Only Preview Switcher (Otomatis hilang saat pnpm build / produksi) */}
+          {import.meta.env.DEV && (
+            <div
+              aria-label="Pratinjau tema waktu sholat (mode dev)"
+              className="flex flex-wrap items-center gap-1.5 rounded-xl border border-border/80 bg-surface p-1.5"
+            >
+              <button
+                type="button"
+                onClick={() => setPreviewPrayer(null)}
+                className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                  previewPrayer === null
+                    ? 'bg-primary text-primary-fg'
+                    : 'text-text-muted hover:bg-surface-elevated hover:text-text'
+                }`}
+              >
+                Auto
+              </button>
+              {FIVE_PRAYERS.map((item) => (
+                <button
+                  key={item.name}
+                  type="button"
+                  onClick={() => setPreviewPrayer(item.name)}
+                  className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                    previewPrayer === item.name
+                      ? 'bg-primary text-primary-fg'
+                      : 'text-text-muted hover:bg-surface-elevated hover:text-text'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              ))}
+              <button
+                type="button"
+                aria-pressed={simulateGracePeriod}
+                onClick={() => setSimulateGracePeriod((prev) => !prev)}
+                className={`ml-auto rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                  simulateGracePeriod
+                    ? 'border-primary bg-primary-soft text-primary-ink'
+                    : 'border-border text-text-muted hover:bg-surface-elevated hover:text-text'
+                }`}
+              >
+                Simulasi Sedang Sholat
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Konten Jadwal */}
@@ -308,21 +420,22 @@ export function PrayerTimesPage() {
           </div>
         ) : status === 'error' && !todayData ? (
           <ErrorState
-            title="Gagal memuat jadwal sholat"
+            title="Gagal Memuat jadwal sholat"
             description="Terjadi gangguan saat mengambil data jadwal dari server. Silakan coba lagi."
             onRetry={refetch}
           />
         ) : (
           <div className="space-y-3">
             {prayerRows.map((p) => {
+              const rowTheme = getPrayerTheme(p.name)
               const rowBg = p.isNext
-                ? 'bg-primary-soft/40 border-primary'
+                ? activeTheme.nextRowClass
                 : 'bg-surface border-border'
 
               return (
                 <Card
                   key={p.name}
-                  className={`flex items-center justify-between p-4 transition-all ${rowBg}`}
+                  className={`flex items-center justify-between p-4 transition-colors duration-500 ${rowBg}`}
                 >
                   <div className="flex items-center gap-3">
                     <button
@@ -360,13 +473,16 @@ export function PrayerTimesPage() {
 
                     <div>
                       <div className="flex items-center gap-2">
+                        {renderPrayerIcon(p.name, rowTheme.iconAccentClass)}
                         <span className="text-base font-semibold text-text">
                           {p.label}
                         </span>
                         {p.isNext && (
-                          <Badge variant="next">
-                            Berikutnya
-                          </Badge>
+                          <span
+                            className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold transition-colors duration-500 ${activeTheme.nextBadgeClass}`}
+                          >
+                            {isGracePeriod ? 'Sekarang' : 'Berikutnya'}
+                          </span>
                         )}
                       </div>
                       {!p.isPassed && (

@@ -5,6 +5,7 @@ import {
   calculateNextPrayer,
   formatCountdown,
   calculateProgress,
+  resolveActivePrayerDisplay,
 } from '../prayer-calculations'
 import { formatIndonesianHijriDate } from '../hijri-dates'
 import type { AladhanDayData, AladhanHijriDate } from '../../types'
@@ -196,5 +197,32 @@ describe('Logika Jadwal Sholat (Prayer Times)', () => {
     expect(calculateProgress(prev, next, atPrev)).toBe(0)
     expect(calculateProgress(prev, next, mid)).toBe(50)
     expect(calculateProgress(prev, next, atNext)).toBe(100)
+  })
+
+  it('resolveActivePrayerDisplay mempertahankan sholat saat ini selama jeda 15 menit (+0, +10, +16 menit)', () => {
+    const tz = 'Asia/Jakarta'
+    const days = [createMockDay(24, 11, 2026, tz)]
+
+    // Dzuhur pada mock day = 11:45 WIB (04:45 UTC)
+    const atZeroMin = new Date('2026-11-24T04:45:00Z') // +0 menit (masuk Dzuhur)
+    const atTenMin = new Date('2026-11-24T04:55:00Z') // +10 menit (masih jeda Dzuhur)
+    const atSixteenMin = new Date('2026-11-24T05:01:00Z') // +16 menit (pindah ke Ashar)
+
+    const nextAtZero = calculateNextPrayer(atZeroMin, days, tz)
+    const nextAtTen = calculateNextPrayer(atTenMin, days, tz)
+    const nextAtSixteen = calculateNextPrayer(atSixteenMin, days, tz)
+
+    const displayZero = resolveActivePrayerDisplay(nextAtZero, atZeroMin)
+    expect(displayZero.prayerName).toBe('dzuhur')
+    expect(displayZero.isGracePeriod).toBe(true)
+
+    const displayTen = resolveActivePrayerDisplay(nextAtTen, atTenMin)
+    expect(displayTen.prayerName).toBe('dzuhur')
+    expect(displayTen.isGracePeriod).toBe(true)
+    expect(displayTen.elapsedMinutes).toBe(10)
+
+    const displaySixteen = resolveActivePrayerDisplay(nextAtSixteen, atSixteenMin)
+    expect(displaySixteen.prayerName).toBe('ashar')
+    expect(displaySixteen.isGracePeriod).toBe(false)
   })
 })
