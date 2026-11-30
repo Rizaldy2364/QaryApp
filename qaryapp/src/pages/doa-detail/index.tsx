@@ -3,10 +3,10 @@ import { useParams } from 'react-router'
 import { Heart } from 'lucide-react'
 import { Header } from '../../components/layout/Header'
 import { Card } from '../../components/ui/Card'
-import { Badge } from '../../components/ui/Badge'
 import { IconButton } from '../../components/ui/IconButton'
 import { Skeleton } from '../../components/feedback/Skeleton'
 import { loadDoaData } from '../../features/doa/api'
+import { DoaHeaderIllustration } from '../../features/doa/components/DoaHeaderIllustration'
 import { useDoaFavorites } from '../../features/doa/useDoaFavorites'
 import { useSettings } from '../../features/settings/useSettings'
 import { usePageTitle } from '../../lib/usePageTitle'
@@ -108,19 +108,28 @@ export default function DoaDetailPage() {
         ) : isError || !doa ? (
           <NotFoundPage />
         ) : (
-          <div className="space-y-4">
-            {/* Badge Kategori & Penanda Dev */}
-            <div className="flex flex-col items-center gap-1.5 mb-2">
-              <Badge variant="default" className="text-xs px-3 py-1 font-medium">
-                {categoryName}
-              </Badge>
-
-              {/* Penanda mode dev: hanya tampil bila belum ditinjau dan sedang development */}
-              {import.meta.env.DEV && doa.reviewStatus === 'unreviewed' && (
-                <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] bg-danger/15 text-danger font-medium">
-                  Belum ditinjau (Dev Mode)
-                </span>
-              )}
+          <div key={doa.id} className="space-y-4 animate-tab-enter">
+            {/* Hero Card Doa Berujung Membulat + Ilustrasi SVG Tematik */}
+            <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#1F7A4D] via-[#176340] to-[#0B2E20] p-5 text-white shadow-md">
+              <DoaHeaderIllustration
+                categoryId={doa.categoryId}
+                doaTitle={doa.title}
+              />
+              <div className="relative z-10 space-y-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center rounded-full border border-white/15 bg-black/20 px-3 py-1 text-xs font-medium text-[#F7F5EC] backdrop-blur-xs">
+                    {categoryName}
+                  </span>
+                  {import.meta.env.DEV && doa.reviewStatus === 'unreviewed' && (
+                    <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] bg-danger/80 text-white font-medium">
+                      Belum ditinjau (Dev Mode)
+                    </span>
+                  )}
+                </div>
+                <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-white drop-shadow-xs">
+                  {doa.title}
+                </h2>
+              </div>
             </div>
 
             {/* Kartu Teks Arab */}
