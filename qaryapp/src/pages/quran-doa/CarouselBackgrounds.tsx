@@ -479,12 +479,35 @@ function renderThemeSvg(theme: ReflectionTheme) {
   }
 }
 
+const THEME_PHOTO_MAP: Record<ReflectionTheme, string> = {
+  'dawn-mountains': '/images/last-read-bg.jpg',
+  'tranquil-arch': '/images/menu-doa.jpg',
+  'morning-garden': '/images/menu-quran.jpg',
+  'horizon-break': '/images/menu-dzikir.jpg',
+  'starlit-peaks': '/images/menu-hadits.jpg',
+  'pure-stream': '/images/menu-doa.jpg',
+  'fresh-sunlight': '/images/menu-quran.jpg',
+  'golden-harvest': '/images/menu-dzikir.jpg',
+  'wudhu-courtyard': '/images/last-read-bg.jpg',
+  'warm-lanterns': '/images/menu-hadits.jpg',
+  'calm-sea': '/images/menu-dzikir.jpg',
+  'crescent-night': '/images/last-read-bg.jpg',
+  'serene-clouds': '/images/menu-doa.jpg',
+}
+
 export function ReflectionCardBackground({ theme }: { theme: ReflectionTheme }) {
   return (
     <div className="absolute inset-0 overflow-hidden rounded-2xl pointer-events-none" aria-hidden="true">
       {renderThemeSvg(theme)}
+      {/* Lapisan foto atmosferik halus agar serasi dengan kartu Jelajahi */}
+      <img
+        src={THEME_PHOTO_MAP[theme]}
+        alt=""
+        loading="lazy"
+        className="absolute inset-0 h-full w-full object-cover opacity-30 mix-blend-luminosity"
+      />
       {/* Gradient overlay untuk menjaga kontras & keterbacaan teks */}
-      <div className="absolute inset-0 bg-gradient-to-t from-emerald-950/90 via-emerald-950/60 to-emerald-950/40" />
+      <div className="absolute inset-0 bg-gradient-to-t from-emerald-950/95 via-emerald-950/65 to-emerald-950/40" />
     </div>
   )
 }

@@ -30,11 +30,10 @@ import {
 } from '../../features/notifications/adzan'
 import {
   FIVE_PRAYERS,
-  PRAYER_GRACE_MINUTES,
   cleanPrayerTime,
-  getNextPrayerLabelAfter,
   parseTimeInZone,
   resolveActivePrayerDisplay,
+  resolveCurrentSkyPrayer,
 } from '../../features/prayer-times/lib/prayer-calculations'
 import {
   getPrayerLogs,
@@ -58,18 +57,6 @@ export function PrayerTimesPage() {
   const [showPermissionPrompt, setShowPermissionPrompt] = useState(false)
   const [permissionFeedback, setPermissionFeedback] = useState<string | null>(null)
   const [previewPrayer, setPreviewPrayer] = useState<PrayerName | null>(null)
-  const [simulateGracePeriod, setSimulateGracePeriod] = useState(false)
-  const [simulatedGraceEndsAt, setSimulatedGraceEndsAt] = useState<Date | null>(null)
-
-  const handleToggleSimulateGrace = () => {
-    setSimulateGracePeriod((prev) => {
-      const next = !prev
-      setSimulatedGraceEndsAt(
-        next ? new Date(Date.now() + PRAYER_GRACE_MINUTES * 60 * 1000) : null,
-      )
-      return next
-    })
-  }
 
   useEffect(() => {
     let ignore = false
@@ -286,20 +273,20 @@ export function PrayerTimesPage() {
   )
   const activePrayerName: PrayerName =
     previewPrayer ?? activeDisplay.prayerName
-  const isGracePeriod =
-    simulateGracePeriod || (!previewPrayer && activeDisplay.isGracePeriod)
-  const graceEndsAt = simulateGracePeriod
-    ? simulatedGraceEndsAt
-    : activeDisplay.graceEndsAt
-  const graceNextPrayerLabel = isGracePeriod
-    ? !simulateGracePeriod && !previewPrayer && nextPrayer?.label
-      ? nextPrayer.label
-      : getNextPrayerLabelAfter(activePrayerName)
-    : undefined
+  const isGracePeriod = !previewPrayer && activeDisplay.isGracePeriod
+  const graceEndsAt = activeDisplay.graceEndsAt
+  const graceNextPrayerLabel = isGracePeriod ? nextPrayer?.label : undefined
 
   const activeTheme = useMemo(
     () => getPrayerTheme(activePrayerName),
     [activePrayerName],
+  )
+  const skyTheme = useMemo(
+    () =>
+      previewPrayer
+        ? activeTheme
+        : getPrayerTheme(resolveCurrentSkyPrayer(nextPrayer)),
+    [previewPrayer, activeTheme, nextPrayer],
   )
 
   // Hitung apakah masing-masing waktu sholat sudah tiba
@@ -376,6 +363,7 @@ export function PrayerTimesPage() {
           ) : (
             <PrayerHeroCard
               theme={activeTheme}
+              skyTheme={skyTheme}
               cityName={cityName}
               formattedDate={formattedDate}
               prayerTime={heroPrayerTime}
@@ -383,24 +371,18 @@ export function PrayerTimesPage() {
               isGracePeriod={isGracePeriod}
               graceEndsAt={graceEndsAt}
               graceNextPrayerLabel={graceNextPrayerLabel}
-              onGraceExpire={() => {
-                if (simulateGracePeriod) {
-                  setSimulateGracePeriod(false)
-                  setSimulatedGraceEndsAt(null)
-                }
-              }}
             />
           )}
 
-          {/* Preview Switcher & Simulasi Sedang Sholat */}
+          {/* Bar Switcher Pratinjau Tema Waktu Sholat (1 Baris Rata) */}
           <div
             aria-label="Pratinjau tema waktu sholat"
-            className="flex flex-wrap items-center gap-1.5 rounded-xl border border-border/80 bg-surface p-1.5"
+            className="grid grid-cols-6 gap-1 rounded-xl border border-border/80 bg-surface p-1"
           >
             <button
               type="button"
               onClick={() => setPreviewPrayer(null)}
-              className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+              className={`rounded-lg px-1 py-1.5 text-center text-[11px] sm:text-xs font-semibold truncate transition-colors cursor-pointer ${
                 previewPrayer === null
                   ? 'bg-primary text-primary-fg'
                   : 'text-text-muted hover:bg-surface-elevated hover:text-text'
@@ -413,7 +395,7 @@ export function PrayerTimesPage() {
                 key={item.name}
                 type="button"
                 onClick={() => setPreviewPrayer(item.name)}
-                className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                className={`rounded-lg px-1 py-1.5 text-center text-[11px] sm:text-xs font-semibold truncate transition-colors cursor-pointer ${
                   previewPrayer === item.name
                     ? 'bg-primary text-primary-fg'
                     : 'text-text-muted hover:bg-surface-elevated hover:text-text'
@@ -422,18 +404,6 @@ export function PrayerTimesPage() {
                 {item.label}
               </button>
             ))}
-            <button
-              type="button"
-              aria-pressed={simulateGracePeriod}
-              onClick={handleToggleSimulateGrace}
-              className={`ml-auto rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
-                simulateGracePeriod
-                  ? 'border-primary bg-primary-soft text-primary-ink'
-                  : 'border-border text-text-muted hover:bg-surface-elevated hover:text-text'
-              }`}
-            >
-              Simulasi Sedang Sholat
-            </button>
           </div>
         </div>
 

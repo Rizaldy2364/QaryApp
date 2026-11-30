@@ -75,7 +75,6 @@ export function ReminderScheduler() {
     }
     setIsPlayingAdzan(false)
     setAutoplayBlocked(false)
-    setActivePrayerLabel(null)
   }, [])
 
   const playAdzan = useCallback(async (prayerLabel?: string) => {
@@ -89,7 +88,6 @@ export function ReminderScheduler() {
         playbackRef.current = null
         setIsPlayingAdzan(false)
         setAutoplayBlocked(false)
-        setActivePrayerLabel(null)
       })
       playbackRef.current = handle
       setIsPlayingAdzan(true)
@@ -231,14 +229,14 @@ export function ReminderScheduler() {
       }`}
     >
       <div
-        className={`flex items-center justify-between gap-3 rounded-3xl border border-emerald-400/25 bg-gradient-to-r from-emerald-950/92 via-emerald-900/90 to-emerald-950/92 px-4 py-3 text-white shadow-lg backdrop-blur-md ${
+        className={`flex items-center justify-between gap-2.5 rounded-3xl border border-emerald-400/25 bg-gradient-to-r from-emerald-950/92 via-emerald-900/90 to-emerald-950/92 px-3.5 py-2.5 text-white shadow-lg backdrop-blur-md ${
           isBarOpen ? 'pointer-events-auto' : 'pointer-events-none'
         }`}
       >
         {showPlayingBar ? (
           <>
-            <div className="flex min-w-0 items-center gap-3">
-              <div className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-amber-300/30 bg-emerald-400/15">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <div className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl border border-amber-300/30 bg-emerald-400/15">
                 <span
                   aria-hidden="true"
                   className="absolute inset-0 rounded-2xl border border-amber-300/30 animate-ping opacity-40"
@@ -246,10 +244,10 @@ export function ReminderScheduler() {
                 <Volume2 className="h-4 w-4 text-amber-300" />
               </div>
               <div className="min-w-0">
-                <p className="truncate text-sm font-semibold leading-tight text-white">
+                <p className="text-[13px] font-semibold leading-tight text-white">
                   {titleText}
                 </p>
-                <p className="mt-0.5 truncate text-[11px] text-emerald-100/80">
+                <p className="mt-0.5 text-[11px] leading-tight text-emerald-100/80">
                   Suara adzan sedang diputar
                 </p>
               </div>
@@ -258,24 +256,24 @@ export function ReminderScheduler() {
               type="button"
               onClick={stopAdzan}
               aria-label="Hentikan adzan"
-              className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-full border border-amber-300/35 bg-white/15 px-3.5 text-xs font-semibold text-white transition-all hover:bg-white/25 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 cursor-pointer"
+              className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-full border border-amber-300/35 bg-white/15 px-3 text-xs font-semibold text-white transition-all hover:bg-white/25 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 cursor-pointer"
             >
               <VolumeX className="h-3.5 w-3.5 text-amber-300" />
-              <span>Hentikan Adzan</span>
+              <span>Hentikan</span>
             </button>
           </>
         ) : (
           <>
-            <div className="flex min-w-0 items-center gap-3">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-amber-300/30 bg-emerald-400/15">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl border border-amber-300/30 bg-emerald-400/15">
                 <Volume2 className="h-4 w-4 text-amber-300" />
               </div>
               <div className="min-w-0">
-                <p className="truncate text-sm font-semibold leading-tight text-white">
+                <p className="text-[13px] font-semibold leading-tight text-white">
                   {titleText}
                 </p>
-                <p className="mt-0.5 truncate text-[11px] text-emerald-100/80">
-                  Ketuk untuk memutar suara adzan
+                <p className="mt-0.5 text-[11px] leading-tight text-emerald-100/80">
+                  Ketuk untuk memutar adzan
                 </p>
               </div>
             </div>

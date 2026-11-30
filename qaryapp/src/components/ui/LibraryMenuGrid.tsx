@@ -60,11 +60,11 @@ export function LibraryMenuGrid() {
             {/* Overlay gradien emerald gelap untuk kontras teks & ikon */}
             <div
               aria-hidden="true"
-              className="absolute inset-0 bg-gradient-to-t from-emerald-950/85 via-emerald-950/50 to-black/25"
+              className="absolute inset-0 bg-gradient-to-t from-emerald-950/90 via-emerald-950/45 to-black/15"
             />
 
             {/* Ikon glassmorphism & label putih */}
-            <div className="relative z-10 mb-2 flex h-11 w-11 items-center justify-center rounded-2xl border border-white/20 bg-white/15 text-white backdrop-blur-md">
+            <div className="relative z-10 mb-2 flex h-11 w-11 items-center justify-center rounded-2xl border border-white/25 bg-emerald-950/45 text-white shadow-sm backdrop-blur-md">
               <Icon className="h-5 w-5 stroke-[2]" />
             </div>
             <span className="relative z-10 text-xs font-semibold text-white drop-shadow-sm">

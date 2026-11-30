@@ -6,6 +6,7 @@ import {
   formatCountdown,
   calculateProgress,
   resolveActivePrayerDisplay,
+  resolveCurrentSkyPrayer,
 } from '../prayer-calculations'
 import { formatIndonesianHijriDate } from '../hijri-dates'
 import type { AladhanDayData, AladhanHijriDate } from '../../types'
@@ -224,5 +225,40 @@ describe('Logika Jadwal Sholat (Prayer Times)', () => {
     const displaySixteen = resolveActivePrayerDisplay(nextAtSixteen, atSixteenMin)
     expect(displaySixteen.prayerName).toBe('ashar')
     expect(displaySixteen.isGracePeriod).toBe(false)
+  })
+
+  it('resolveCurrentSkyPrayer selalu mengikuti waktu sholat yang sedang berlangsung (misal 16:20 tetap Ashar meski menuju Maghrib)', () => {
+    const tz = 'Asia/Jakarta'
+    const days = [createMockDay(24, 11, 2026, tz), createMockDay(25, 11, 2026, tz)]
+
+    // 02:00 WIB (sebelum Subuh 04:15) -> masih waktu Isya
+    const preSubuh = calculateNextPrayer(new Date('2026-11-23T19:00:00Z'), days, tz)
+    expect(preSubuh?.name).toBe('subuh')
+    expect(resolveCurrentSkyPrayer(preSubuh)).toBe('isya')
+
+    // 06:00 WIB (setelah Subuh, menuju Dzuhur) -> Subuh
+    const atSubuh = calculateNextPrayer(new Date('2026-11-23T23:00:00Z'), days, tz)
+    expect(atSubuh?.name).toBe('dzuhur')
+    expect(resolveCurrentSkyPrayer(atSubuh)).toBe('subuh')
+
+    // 13:00 WIB (setelah Dzuhur, menuju Ashar) -> Dzuhur
+    const atDzuhur = calculateNextPrayer(new Date('2026-11-24T06:00:00Z'), days, tz)
+    expect(atDzuhur?.name).toBe('ashar')
+    expect(resolveCurrentSkyPrayer(atDzuhur)).toBe('dzuhur')
+
+    // 16:20 WIB (setelah Ashar 15:00, menuju Maghrib 17:50) -> tetap Ashar
+    const atAshar1620 = calculateNextPrayer(new Date('2026-11-24T09:20:00Z'), days, tz)
+    expect(atAshar1620?.name).toBe('maghrib')
+    expect(resolveCurrentSkyPrayer(atAshar1620)).toBe('ashar')
+
+    // 18:15 WIB (setelah Maghrib 17:50, menuju Isya 19:00) -> Maghrib
+    const atMaghrib = calculateNextPrayer(new Date('2026-11-24T11:15:00Z'), days, tz)
+    expect(atMaghrib?.name).toBe('isya')
+    expect(resolveCurrentSkyPrayer(atMaghrib)).toBe('maghrib')
+
+    // 20:00 WIB (setelah Isya 19:00, menuju Subuh besok) -> Isya
+    const atIsya = calculateNextPrayer(new Date('2026-11-24T13:00:00Z'), days, tz)
+    expect(atIsya?.name).toBe('subuh')
+    expect(resolveCurrentSkyPrayer(atIsya)).toBe('isya')
   })
 })

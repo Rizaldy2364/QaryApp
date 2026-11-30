@@ -285,7 +285,7 @@ export function QuranDoaPage() {
               <Skeleton className="h-5 w-36" />
               <Skeleton className="h-6 w-12" />
             </div>
-            <Skeleton className="h-[222px] w-full rounded-2xl" />
+            <Skeleton className="h-[234px] w-full rounded-2xl" />
           </div>
         ) : cards.length > 0 ? (
           <section
@@ -342,20 +342,20 @@ export function QuranDoaPage() {
                   role="group"
                   aria-roledescription="slide"
                   aria-label={`${card.badgeLabel}: slide ${idx + 1} dari ${cards.length}`}
-                  className="relative flex h-[222px] w-[calc(100vw-48px)] max-w-[calc(720px-32px)] shrink-0 snap-start flex-col justify-between overflow-hidden rounded-2xl p-5 shadow-xs select-none"
+                  className="relative flex h-[234px] w-[calc(100vw-48px)] max-w-[calc(720px-32px)] shrink-0 snap-start flex-col justify-between overflow-hidden rounded-2xl p-5 shadow-xs select-none"
                 >
                   {/* Background Visual Tematik + Gradient Overlay */}
                   <ReflectionCardBackground theme={card.theme} />
 
                   {/* Top Badge */}
                   <div className="relative z-10 flex items-center justify-between">
-                    <span className="inline-block rounded-full bg-emerald-950/65 px-2.5 py-0.5 text-[11px] font-medium text-white backdrop-blur-[2px] shadow-xs">
+                    <span className="inline-block rounded-full border border-white/15 bg-emerald-950/65 px-2.5 py-0.5 text-[11px] font-medium text-white backdrop-blur-[2px] shadow-xs">
                       {card.badgeLabel}
                     </span>
                   </div>
 
                   {/* Isi Konten */}
-                  <div className="relative z-10 mt-2 flex flex-1 flex-col justify-between text-white">
+                  <div className="relative z-10 mt-2.5 flex flex-1 flex-col justify-between gap-3 text-white">
                     <div className="min-h-0">
                       {card.arabicText ? (
                         <p
@@ -366,7 +366,7 @@ export function QuranDoaPage() {
                         </p>
                       ) : null}
                       <p
-                        className={`mt-1.5 pb-0.5 leading-relaxed text-art-cream/95 ${
+                        className={`mt-1.5 mb-1 leading-relaxed text-art-cream/95 ${
                           card.type === 'wisdom'
                             ? 'italic text-sm line-clamp-4'
                             : 'text-xs line-clamp-3'
@@ -376,7 +376,7 @@ export function QuranDoaPage() {
                       </p>
                     </div>
 
-                    <div className="flex items-center justify-between pt-2">
+                    <div className="flex items-center justify-between pt-1">
                       <span className="text-[11px] font-medium text-art-gold drop-shadow-xs truncate max-w-[68%]">
                         {card.sourceOrRef}
                       </span>
