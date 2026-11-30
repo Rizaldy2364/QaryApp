@@ -1,18 +1,15 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import { useSearchParams, Link } from 'react-router'
 import {
   CheckCircle2,
+  ChevronDown,
   ChevronRight,
-  Compass,
   Globe,
   History,
   MapPin,
   Search,
 } from 'lucide-react'
 import { Header } from '../../components/layout/Header'
-import { Card } from '../../components/ui/Card'
-import { Button } from '../../components/ui/Button'
-import { Badge } from '../../components/ui/Badge'
 import { SearchField } from '../../components/ui/SearchField'
 import { ListRow } from '../../components/ui/ListRow'
 import { Skeleton } from '../../components/feedback/Skeleton'
@@ -20,13 +17,52 @@ import { EmptyState } from '../../components/feedback/EmptyState'
 import { useSettings } from '../../features/settings/useSettings'
 import { useGeolocation } from '../../features/location/useGeolocation'
 import { searchCities, type GeocodingResult } from '../../features/location/api'
-import { getRecentLocations, addRecentLocation } from '../../lib/storage'
+import {
+  LocationHeroMap,
+  type MapFlyTarget,
+} from '../../features/location/LocationHeroMap'
+import {
+  getRecentLocations,
+  addRecentLocation,
+  clearRecentLocations,
+} from '../../lib/storage'
 import { findCountryCodeByName, getCountryName } from '../../data/countries'
 import { usePageTitle } from '../../lib/usePageTitle'
 import type { UserLocation } from '../../types'
 
 const SEARCH_COUNTRY_STORAGE_KEY = 'qaryapp:search-country'
 const COUNTRY_TOAST_SESSION_KEY = 'qaryapp:country-toast'
+
+const COUNTRY_CENTERS: Record<string, [number, number]> = {
+  ID: [-2.5, 118.0],
+  MY: [4.2, 101.9],
+  SG: [1.35, 103.82],
+  BN: [4.53, 114.73],
+  SA: [23.89, 45.08],
+  AE: [23.42, 53.85],
+  QA: [25.35, 51.18],
+  KW: [29.31, 47.48],
+  OM: [21.47, 55.98],
+  BH: [26.07, 50.56],
+  TR: [38.96, 35.24],
+  EG: [26.82, 30.8],
+  JO: [30.59, 36.24],
+  MA: [31.79, -7.09],
+  PK: [30.38, 69.35],
+  IN: [20.59, 78.96],
+  BD: [23.68, 90.36],
+  US: [37.09, -95.71],
+  GB: [55.38, -3.44],
+  AU: [-25.27, 133.78],
+  JP: [36.2, 138.25],
+  KR: [35.91, 127.77],
+  NL: [52.13, 5.29],
+  DE: [51.17, 10.45],
+  FR: [46.23, 2.21],
+  TH: [15.87, 100.99],
+  PH: [12.88, 121.77],
+  VN: [14.06, 108.28],
+}
 
 function getSavedSearchCountryCode(fallbackCountryName?: string | null): string {
   try {
@@ -46,8 +82,9 @@ export default function LocationPage() {
   const { settings, setLocation } = useSettings()
   const { requestLocation, status: geoStatus, errorMessage: geoError } = useGeolocation()
 
+  const countryParam = searchParams.get('negara')
   const countryCode = (
-    searchParams.get('negara') || getSavedSearchCountryCode(settings.location?.country)
+    countryParam || getSavedSearchCountryCode(settings.location?.country)
   ).toUpperCase()
   const countryName = getCountryName(countryCode)
 
@@ -72,18 +109,78 @@ export default function LocationPage() {
     return () => window.clearTimeout(timer)
   }, [toastMessage])
 
+  const currentLocation = settings.location
+  const [cityOverrideTarget, setCityOverrideTarget] =
+    useState<MapFlyTarget | null>(null)
+  const [asyncCountryTarget, setAsyncCountryTarget] = useState<{
+    code: string
+    target: MapFlyTarget
+  } | null>(null)
+
+  // Saat user kembali dari pemilih negara dengan kode di luar daftar cepat, cari pusat negara via geocoding
+  useEffect(() => {
+    if (!countryParam || COUNTRY_CENTERS[countryCode]) return
+    let ignore = false
+    searchCities(countryName, countryCode)
+      .then((res) => {
+        if (!ignore && res[0]) {
+          setAsyncCountryTarget({
+            code: countryCode,
+            target: {
+              lat: res[0].latitude,
+              lng: res[0].longitude,
+              zoom: 4,
+              mode: 'country',
+            },
+          })
+        }
+      })
+      .catch(() => {})
+    return () => {
+      ignore = true
+    }
+  }, [countryParam, countryCode, countryName])
+
+  const mapTarget = useMemo<MapFlyTarget>(() => {
+    if (cityOverrideTarget) {
+      return cityOverrideTarget
+    }
+    if (countryParam) {
+      const known = COUNTRY_CENTERS[countryCode]
+      if (known) {
+        return { lat: known[0], lng: known[1], zoom: 4, mode: 'country' }
+      }
+      if (asyncCountryTarget?.code === countryCode) {
+        return asyncCountryTarget.target
+      }
+    }
+    if (currentLocation?.coordinates) {
+      return {
+        lat: currentLocation.coordinates.latitude,
+        lng: currentLocation.coordinates.longitude,
+        zoom: 11,
+        mode: 'city',
+      }
+    }
+    return { lat: -6.2088, lng: 106.8456, zoom: 11, mode: 'city' }
+  }, [
+    cityOverrideTarget,
+    countryParam,
+    countryCode,
+    asyncCountryTarget,
+    currentLocation,
+  ])
+
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<GeocodingResult[]>([])
   const [isSearching, setIsSearching] = useState(false)
   const [searchError, setSearchError] = useState<string | null>(null)
 
-  // Inisialisasi riwayat lokasi langsung dengan lazy initializer (tanpa effect)
   const [recentLocations, setRecentLocations] = useState<UserLocation[]>(() =>
     getRecentLocations(),
   )
 
   const abortControllerRef = useRef<AbortController | null>(null)
-
   const hasSearchQuery = query.trim().length >= 2
 
   // Debounced search kota (300ms, minimal 2 karakter)
@@ -131,6 +228,15 @@ export default function LocationPage() {
     setRecentLocations(getRecentLocations())
     setQuery('')
 
+    if (loc.coordinates) {
+      setCityOverrideTarget({
+        lat: loc.coordinates.latitude,
+        lng: loc.coordinates.longitude,
+        zoom: 11,
+        mode: 'city',
+      })
+    }
+
     const matchedCode = findCountryCodeByName(loc.country)
     if (matchedCode) {
       try {
@@ -152,106 +258,54 @@ export default function LocationPage() {
     }
   }
 
-  const currentLocation = settings.location
+  const handleClearRecent = () => {
+    clearRecentLocations()
+    setRecentLocations([])
+  }
+
   const displayResults = hasSearchQuery ? results : []
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 pb-8">
       <Header title="Pilih Lokasi" showBack={true} />
 
-      <div className="mx-auto max-w-[720px] space-y-6 p-4">
-        {/* Kartu Lokasi Saat Ini */}
-        <Card className="space-y-3">
-          <div className="flex items-center justify-between">
-            <span className="text-xs text-text-muted">Lokasi aktif</span>
-            {currentLocation && (
-              <Badge variant={currentLocation.source === 'gps' ? 'next' : 'saved'}>
-                {currentLocation.source === 'gps' ? 'Dari GPS' : 'Dipilih manual'}
-              </Badge>
-            )}
-          </div>
+      <div className="mx-auto max-w-[720px] space-y-5 px-4 pt-2">
+        {/* Hero Card Lokasi Aktif dengan Mini-Map Leaflet Dinamis */}
+        <LocationHeroMap
+          currentLocation={currentLocation}
+          mapTarget={mapTarget}
+          isRequestingGps={geoStatus === 'requesting'}
+          onRequestGps={handleUseGps}
+        />
 
-          <div className="flex items-start gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] bg-primary-soft text-primary-ink">
-              <MapPin size={20} strokeWidth={1.75} />
-            </div>
-            <div className="min-w-0 flex-1">
-              <h2 className="text-base font-semibold text-text truncate">
-                {currentLocation ? currentLocation.city : 'Belum ada lokasi'}
-              </h2>
-              {currentLocation && (
-                <p className="text-xs text-text-muted mt-0.5">
-                  {currentLocation.country}
-                  {currentLocation.coordinates &&
-                    ` (${currentLocation.coordinates.latitude.toFixed(2)}, ${currentLocation.coordinates.longitude.toFixed(2)})`}
-                </p>
-              )}
-            </div>
-          </div>
-        </Card>
+        {geoError && (
+          <p className="rounded-xl bg-danger/10 p-3 text-xs text-danger">
+            {geoError}
+          </p>
+        )}
 
-        {/* Tombol Gunakan Lokasi Saya (GPS) */}
-        <div className="space-y-2">
-          <Button
-            variant="primary"
-            fullWidth
-            icon={<Compass size={18} />}
-            loading={geoStatus === 'requesting'}
-            onClick={handleUseGps}
-          >
-            Gunakan lokasi saya
-          </Button>
-
-          {geoError && (
-            <p className="rounded-lg bg-danger/10 p-3 text-xs text-danger">
-              {geoError}
-            </p>
-          )}
-        </div>
-
-        {/* Baris Pilih Negara */}
-        <Link
-          to={`/lokasi/negara?negara=${countryCode}`}
-          className="block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-xl"
-        >
-          <Card
-            interactive
-            className="flex items-center justify-between p-3.5 hover:bg-primary-soft/10"
-          >
-            <div className="flex items-center gap-3">
-              <div className="flex h-9 w-9 items-center justify-center rounded-[8px] bg-primary-soft text-primary-ink">
-                <Globe size={18} strokeWidth={1.75} />
-              </div>
-              <div>
-                <span className="block text-xs text-text-muted">Negara pencarian</span>
-                <span className="block text-sm font-semibold text-text">
-                  {countryName} ({countryCode})
-                </span>
-              </div>
-            </div>
-
-            <ChevronRight size={18} className="text-text-muted" />
-          </Card>
-        </Link>
-
-        {/* Pemisah atau pilih kota */}
-        <div className="relative flex items-center justify-center">
-          <div className="absolute inset-0 flex items-center">
-            <span className="w-full border-t border-border" />
-          </div>
-          <span className="relative bg-bg px-3 text-xs uppercase tracking-wider text-text-muted font-medium">
-            atau pilih kota
-          </span>
-        </div>
-
-        {/* Kolom Cari Kota */}
+        {/* 1 Baris Sejajar: Cari Kota (Kiri) & Pemilih Negara (Kanan) */}
         <div className="space-y-3">
-          <SearchField
-            label={`Cari kota di ${countryName}`}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={`Cari kota di ${countryName}...`}
-          />
+          <div className="flex items-center gap-2">
+            <div className="min-w-0 flex-1">
+              <SearchField
+                label={`Cari kota di ${countryName}`}
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Cari kota..."
+              />
+            </div>
+
+            <Link
+              to={`/lokasi/negara?negara=${countryCode}`}
+              aria-label={`Ubah negara pencarian (${countryName})`}
+              className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-xl border border-border bg-surface px-3 text-xs font-semibold text-text shadow-2xs transition-colors hover:border-primary/45 hover:bg-surface-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            >
+              <Globe size={15} className="text-primary shrink-0" />
+              <span>{countryCode}</span>
+              <ChevronDown size={14} className="text-text-muted shrink-0" />
+            </Link>
+          </div>
 
           {/* Keadaan Memuat Pencarian */}
           {isSearching && (
@@ -312,21 +366,59 @@ export default function LocationPage() {
             <div>
               {recentLocations.length > 0 ? (
                 <div className="space-y-2">
-                  <div className="flex items-center gap-1.5 px-1 text-xs text-text-muted">
-                    <History size={14} />
-                    <span>Terakhir dipilih</span>
+                  <div className="flex items-center justify-between px-1 text-xs text-text-muted">
+                    <div className="flex items-center gap-1.5">
+                      <History size={14} />
+                      <span>Terakhir dipilih</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleClearRecent}
+                      className="font-medium text-text-muted hover:text-danger transition-colors cursor-pointer"
+                    >
+                      Hapus
+                    </button>
                   </div>
 
                   <div className="overflow-hidden rounded-xl border border-border bg-surface divide-y divide-border/60">
-                    {recentLocations.map((item, idx) => (
-                      <ListRow
-                        key={`${item.city}-${idx}`}
-                        title={item.city}
-                        subtitle={item.country}
-                        leftElement={<MapPin size={16} className="text-text-muted" />}
-                        onClick={() => handleSelectLocation(item)}
-                      />
-                    ))}
+                    {recentLocations.map((item, idx) => {
+                      const isActive =
+                        Boolean(currentLocation) &&
+                        item.city.toLowerCase() ===
+                          currentLocation?.city.toLowerCase() &&
+                        item.country.toLowerCase() ===
+                          currentLocation?.country.toLowerCase()
+
+                      return (
+                        <ListRow
+                          key={`${item.city}-${idx}`}
+                          title={item.city}
+                          subtitle={item.country}
+                          leftElement={
+                            isActive ? (
+                              <CheckCircle2
+                                size={18}
+                                className="text-primary shrink-0"
+                              />
+                            ) : (
+                              <MapPin
+                                size={16}
+                                className="text-text-muted shrink-0"
+                              />
+                            )
+                          }
+                          rightElement={
+                            isActive ? null : (
+                              <ChevronRight
+                                size={16}
+                                className="text-text-muted shrink-0"
+                              />
+                            )
+                          }
+                          onClick={() => handleSelectLocation(item)}
+                        />
+                      )
+                    })}
                   </div>
                 </div>
               ) : (
@@ -341,8 +433,8 @@ export default function LocationPage() {
         </div>
 
         {/* Catatan Privasi Lokasi */}
-        <p className="text-center text-xs text-text-muted pt-4">
-          Lokasi hanya dipakai untuk menghitung jadwal sholat.
+        <p className="pt-2 text-center text-xs text-text-muted">
+          Lokasi hanya dipakai untuk menghitung jadwal sholat &amp; kiblat.
         </p>
       </div>
 

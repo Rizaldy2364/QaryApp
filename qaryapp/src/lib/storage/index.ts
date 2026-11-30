@@ -818,6 +818,14 @@ export function addRecentLocation(location: UserLocation): void {
   }
 }
 
+export function clearRecentLocations(): void {
+  try {
+    safeLocalStorageSet(RECENT_LOCATIONS_STORAGE_KEY, JSON.stringify([]))
+  } catch (error) {
+    logDevWarning('menghapus riwayat lokasi', error)
+  }
+}
+
 // ==========================================
 // KEMAJUAN DZIKIR (LocalStorage)
 // ==========================================
